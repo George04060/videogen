@@ -18,8 +18,8 @@ INTRO = """# VideoGen – pașii 3–4: animația ghid → video realist, cu pro
    (Kaggle cere o dată verificarea contului cu numărul de telefon; e gratuit, fără card).
 2. **Add Input → Upload** → alege ZIP-ul descărcat din pagina VideoGen
    („Descarcă pachetul pentru modelul video”) → *Create*. Numele datasetului nu contează.
-3. **Run all.** Prima rulare descarcă modelele (~19 GB, pe internetul Kaggle) și durează în total
-   aproximativ 30–40 de minute pe T4.
+3. **Run all.** Prima rulare descarcă modelele (~19 GB, pe serverele Kaggle, nu pe calculatorul tău) și
+   durează în total aproximativ 30–40 de minute pe T4.
 
 **Rezultatul** apare în `/kaggle/working/rezultat/` (tab-ul *Output*):
 `final.mp4` (de încărcat în pagina VideoGen la „Clipuri cu produsul”), `brut.mp4`, `comparatie.mp4`, `raport.json`.

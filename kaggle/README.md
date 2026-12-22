@@ -19,6 +19,8 @@ mare; codul rămâne același, se schimbă doar modelul.
 3. **Settings:** *Accelerator* = GPU T4 x2 (sau P100), *Internet* = On.
 4. **Add Input → Upload**: ZIP-ul descărcat din pagina VideoGen.
 5. **Run all.** Prima rulare: aproximativ 30–40 de minute (descărcarea modelelor, ~19 GB, durează și ea).
+   Totul rulează pe serverele Kaggle: modelele se descarcă acolo, nu pe calculatorul tău. Tu urci doar ZIP-ul
+   (câțiva MB) și descarci, dacă vrei, clipul rezultat.
 6. Rezultatul e în tab-ul *Output*: `rezultat/final.mp4`. Îl încarci în pagina VideoGen la „Clipuri cu produsul”,
    iar reclamele îl folosesc primul.
 
