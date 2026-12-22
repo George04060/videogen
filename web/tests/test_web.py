@@ -6,6 +6,7 @@
 4. opțional (--photos/--video): încarcă poze și un clip, ca un utilizator fără buton.
 
 Rulare: python web/tests/test_web.py [--channel msedge|chrome] [--out DIR] [--photos a.jpg b.jpg] [--video clip.mp4]
+        [--app-url https://george04060.github.io/videogen/]   (testează pagina publicată în loc de copia locală)
 Verificarea MP4 folosește ffprobe.
 """
 
@@ -70,11 +71,12 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("web-test-output"))
     parser.add_argument("--photos", nargs="*", default=[])
     parser.add_argument("--video")
+    parser.add_argument("--app-url", help="adresa aplicației publicate; implicit servește web/ local")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
     subprocess.run(["node", str(ROOT / "bookmarklet" / "build.mjs")], check=True, capture_output=True)
-    app_url, shop_url = serve(WEB), serve(SHOP)
+    app_url, shop_url = args.app_url or serve(WEB), serve(SHOP)
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel=args.channel)
