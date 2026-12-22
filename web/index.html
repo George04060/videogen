@@ -68,6 +68,11 @@
         <label><input type="radio" name="count" value="5"><span>5</span></label>
       </div>
     </div>
+    <label class="check">
+      <input type="checkbox" id="motion" checked>
+      <span><strong>Produsul în mișcare</strong> – decupez produsul dintr-o poză pe fundal uniform și îl animez: în
+        acțiune și în studio. Produsul rămâne exact cel din poză.</span>
+    </label>
     <p id="form-error" class="error" hidden></p>
     <button type="button" id="generate">Generează reclamele</button>
     <div id="progress" hidden>
@@ -79,6 +84,19 @@
   <section id="results" hidden>
     <h2>Reclamele tale</h2>
     <div id="clips" class="clips"></div>
+  </section>
+
+  <section id="motion-result" class="card" hidden>
+    <h2>Mișcarea: ce primește modelul video</h2>
+    <p class="small">Produsul e decupat din poza reală și mișcat de cod, deci arată exact ca în poză. Pasul următor
+      (în lucru, pe GPU): un model video open-source (Wan 2.2) face scena realistă pornind de la acest ghid, iar
+      masca verifică, cadru cu cadru, că produsul a rămas neschimbat.</p>
+    <div class="motion-grid">
+      <figure><img id="cutout-preview" alt="Produsul decupat"><figcaption id="cutout-info" class="small"></figcaption></figure>
+      <figure><video id="guide-preview" controls playsinline muted loop></video><figcaption class="small">Animația ghid</figcaption></figure>
+      <figure><video id="mask-preview" controls playsinline muted loop></video><figcaption class="small">Masca produsului</figcaption></figure>
+    </div>
+    <a id="guide-download" class="button" download="videogen-ghid.zip">Descarcă pachetul pentru modelul video (.zip)</a>
   </section>
 
   <footer class="small">Cod sursă și explicații: <a href="https://github.com/George04060/videogen" id="repo-link">GitHub</a>.

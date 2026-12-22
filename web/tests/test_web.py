@@ -2,7 +2,8 @@
 
 1. servește web/ (aplicația) și pagina de magazin de test din bookmarklet/tests/fixtures pe localhost;
 2. pe pagina magazinului rulează butonul „Fă reclamă” generat chiar de aplicație și apasă „Fă reclamă în VideoGen”;
-3. în fereastra VideoGen deschisă verifică produsul primit, generează 2 reclame și descarcă MP4-urile;
+3. în fereastra VideoGen deschisă verifică produsul primit, generează 2 reclame și descarcă MP4-urile, apoi
+   pachetul pentru modelul video (produsul decupat + animația ghid + masca, 720×1280, 81 de cadre);
 4. opțional (--photos/--video): încarcă poze și un clip, ca un utilizator fără buton.
 
 Rulare: python web/tests/test_web.py [--channel msedge|chrome] [--out DIR] [--photos a.jpg b.jpg] [--video clip.mp4]
@@ -17,6 +18,7 @@ import json
 import subprocess
 import sys
 import threading
+import zipfile
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -64,6 +66,27 @@ def generate_and_check(app, out: Path, prefix: str, count: int) -> None:
         assert 30 <= p["duration"] <= 50, p
 
 
+GUIDE_FILES = {"CITESTE.txt", "prompt.json", "ghid.mp4", "masca.mp4", "cadru-0.png", "masca-0.png", "produs.png"}
+
+
+def check_guide(app, out: Path, prefix: str) -> None:
+    assert app.is_visible("#motion-result"), "lipsește pachetul pentru modelul video"
+    print("   ", app.text_content("#cutout-info"))
+    with app.expect_download() as info:
+        app.click("#guide-download")
+    target = out / f"{prefix}-ghid.zip"
+    info.value.save_as(target)
+    with zipfile.ZipFile(target) as z:
+        assert z.testzip() is None and set(z.namelist()) == GUIDE_FILES, z.namelist()
+        meta = json.loads(z.read("prompt.json"))
+        z.extract("ghid.mp4", out / prefix)
+    stream = json.loads(subprocess.run(
+        ["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=width,height,nb_read_frames",
+         "-of", "json", str(out / prefix / "ghid.mp4")], capture_output=True, text=True, check=True).stdout)["streams"][0]
+    print(f"    {target.name}: scena „{meta['scene']}”, {stream['width']}×{stream['height']}, {stream['nb_read_frames']} cadre")
+    assert (stream["width"], stream["height"], int(stream["nb_read_frames"])) == (720, 1280, 81), stream
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
@@ -109,6 +132,8 @@ def main():
         generate_and_check(app, args.out, "magazin", 2)
         app.screenshot(path=str(args.out / "2-rezultate.png"), full_page=True)
         print("OK  2 reclame din produsul trimis de buton")
+        check_guide(app, args.out, "magazin")
+        print("OK  pachetul pentru modelul video")
 
         if args.photos or args.video:
             page = context.new_page()
@@ -124,6 +149,9 @@ def main():
                                       "în orice formă. Lungime totală: 75 cm.")
             generate_and_check(page, args.out, "upload", 1)
             print("OK  reclamă din poze și clip încărcate")
+            if page.is_visible("#motion-result"):
+                check_guide(page, args.out, "upload")
+                page.screenshot(path=str(args.out / "3-miscare.png"), full_page=True)
 
         browser.close()
     return 0

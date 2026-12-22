@@ -251,6 +251,13 @@ export async function renderAd(plan, { audioSupported, voice = null, onProgress 
         ctx.drawImage(still, sx, sy, sw, sh, 0, 0, W, H);
         await emit(i);
       }
+    } else if (shot.asset.kind === 'motion') {
+      // Animația ghid (lib/motion.js), desenată direct la rezoluția reclamei; dacă scena e mai scurtă, se reia.
+      const scene = shot.asset.scene(W, H);
+      for (let i = 0; i < frames; i++) {
+        scene.draw(ctx, (shot.clipStart + i / FPS) % scene.duration);
+        await emit(i);
+      }
     } else {
       // Clip: cadrele decodate direct la 1080×1920, decupate din centru; dacă clipul e mai scurt, se reia.
       const { track, start, duration } = shot.asset;
@@ -275,5 +282,56 @@ export async function renderAd(plan, { audioSupported, voice = null, onProgress 
   return {
     video: new Blob([output.target.buffer], { type: 'video/mp4' }),
     thumbnail,
+  };
+}
+
+// ---------- pachetul pentru modelul video (pasul 3) ----------
+
+export const GUIDE = { width: 720, height: 1280, fps: 16, frames: 81 };
+
+/**
+ * Randează animația ghid a unei scene la formatul cerut de Wan 2.2 (720×1280, 81 de cadre la 16 fps):
+ * ghidul, masca produsului (alb = produs) și primul cadru din fiecare, ca PNG.
+ */
+export async function renderGuide(asset, { onProgress = () => {} } = {}) {
+  const { width, height, fps, frames } = GUIDE;
+  const scene = asset.scene(width, height);
+  const frame = canvas(width, height);
+  const mask = canvas(width, height);
+  const ctx = frame.getContext('2d');
+  const mctx = mask.getContext('2d');
+  const mode = await chooseEncoderMode();
+
+  const track = (source) => {
+    const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
+    const video = new CanvasSource(source, { codec: 'avc', quality: QUALITY_HIGH, hardwareAcceleration: mode });
+    output.addVideoTrack(video, { frameRate: fps });
+    return { output, video };
+  };
+  const guide = track(frame);
+  const maskOut = track(mask);
+  await Promise.all([guide.output.start(), maskOut.output.start()]);
+
+  let first = null;
+  for (let i = 0; i < frames; i++) {
+    scene.draw(ctx, i / fps, mctx);
+    const key = i === 0 ? { keyFrame: true } : undefined;
+    await guide.video.add(i / fps, 1 / fps, key);
+    await maskOut.video.add(i / fps, 1 / fps, key);
+    if (i === 0) {
+      first = await Promise.all([
+        new Promise((r) => frame.toBlob(r, 'image/png')),
+        new Promise((r) => mask.toBlob(r, 'image/png')),
+      ]);
+    }
+    if (i % 8 === 0) onProgress(i / frames);
+  }
+  await Promise.all([guide.output.finalize(), maskOut.output.finalize()]);
+  onProgress(1);
+  return {
+    guide: new Blob([guide.output.target.buffer], { type: 'video/mp4' }),
+    mask: new Blob([maskOut.output.target.buffer], { type: 'video/mp4' }),
+    firstFrame: first[0],
+    firstMask: first[1],
   };
 }

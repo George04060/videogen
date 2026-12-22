@@ -1,6 +1,8 @@
 // Planul reclamelor: produs + materiale → N storyboard-uri (cadre, texte, voce).
-// Portare 1:1 a app/pipeline/storyboard.py, ca să ruleze în browser. Bazat pe reguli, fără AI:
+// Portat din app/pipeline/storyboard.py, ca să ruleze în browser. Bazat pe reguli, fără AI:
 // hook din șabloane, beneficii extrase din descriere, preț, CTA. Structura: hook → beneficii → detalii → preț → CTA.
+// În plus față de varianta server: animațiile ghid (lib/motion.js). Scena „în acțiune” deschide reclama (hook),
+// iar prezentarea în studio e folosită întâi la preț și CTA.
 
 export const MIN_TOTAL = 32;
 export const MAX_TOTAL = 48;
@@ -100,17 +102,19 @@ function planOne(variant, name, found, price, assets) {
     hook = `${name}: merită?`;
   }
 
+  const actions = assets.filter((a) => a.kind === 'motion' && a.role === 'action');
+  const studio = assets.filter((a) => a.kind === 'motion' && a.role === 'studio');
   const videos = rotate(assets.filter((a) => a.kind === 'video'), variant);
   const scenes = rotate(assets.filter((a) => a.kind === 'image' && !a.packshot), variant);
   const packshots = rotate(assets.filter((a) => a.kind === 'image' && a.packshot), variant);
-  const lively = cycle([...videos, ...scenes, ...packshots]);
-  const cleanFirst = cycle([...packshots, ...scenes, ...videos]);
+  const lively = cycle([...actions, ...videos, ...scenes, ...packshots]);
+  const cleanFirst = cycle([...studio, ...packshots, ...scenes, ...videos]);
   const motions = cycle(rotate(MOTIONS, variant));
   const videoUses = new Map();
 
   const shot = (asset, duration, role, caption) => {
     let clipStart = 0;
-    if (asset.kind === 'video') {
+    if (asset.kind === 'video' || asset.kind === 'motion') {
       const uses = videoUses.get(asset) || 0;
       videoUses.set(asset, uses + 1);
       const span = Math.max(asset.duration - duration, 0);

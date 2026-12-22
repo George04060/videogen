@@ -17,6 +17,8 @@ generativ ar avea voie doar în jurul produsului. Detalii, alternative respinse 
 1. În pagina demo, tragi butonul **🎬 Fă reclamă** în bara de semne de carte (o singură dată).
 2. Pe pagina oricărui produs, din orice magazin, apeși butonul, apoi „Fă reclamă în VideoGen”.
 3. Alegi câte reclame vrei și apeși **Generează**. Le vezi și le descarci ca MP4.
+4. Cu „Produsul în mișcare” bifat, produsul e decupat din poză și animat (în acțiune și în studio). Primești și
+   pachetul pentru modelul video: animația ghid, masca produsului și promptul (pașii 3–4, pe GPU, sunt în lucru).
 
 Fără buton: încarci direct poze și/sau clipuri cu produsul și completezi numele și prețul.
 
@@ -34,7 +36,9 @@ Fără buton: încarci direct poze și/sau clipuri cu produsul și completezi nu
 Demo-ul trebuie să coste 0 și să nu depindă de niciun furnizor. GitHub Pages servește doar fișiere statice, iar
 munca se face în browserul utilizatorului. Ce pierdem:
 - **linkul lipit direct:** browserul nu are voie să citească pagina altui site, de aceea există butonul;
-- **modelele mari:** cadrele generate cu AI și scenariul scris de LLM rămân pentru varianta cu GPU.
+- **modelele mari:** modelul video (Wan 2.2), decuparea cu AI și scenariul scris de LLM rămân pentru varianta
+  cu GPU. În browser se face tot ce ține de fidelitatea produsului: decuparea din poza reală și mișcarea, decisă
+  de cod ([docs/arhitectura.md](docs/arhitectura.md#8d-mișcarea-ghid-programat-apoi-model-video)).
 
 ## Rulare locală și teste
 

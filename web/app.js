@@ -1,12 +1,16 @@
 // Pagina VideoGen (versiunea care rulează integral în browser, pentru GitHub Pages).
 //
 // Fluxul: produsul vine fie de la butonul „Fă reclamă” (de pe pagina magazinului), fie din poze/clipuri
-// încărcate → planurile reclamelor (lib/storyboard.js) → montajul fiecărei reclame în MP4 (lib/render.js).
+// încărcate → (opțional) produsul decupat și animat (lib/cutout.js, lib/motion.js) → planurile reclamelor
+// (lib/storyboard.js) → montajul fiecărei reclame în MP4 (lib/render.js) → pachetul pentru modelul video.
 // Nu există server: pozele, clipurile și video-urile rezultate nu părăsesc calculatorul utilizatorului.
 
 import { AssetError, imageAsset, videoAsset } from './lib/assets.js';
-import { checkSupport, loadFont, renderAd } from './lib/render.js';
+import { cutoutProduct } from './lib/cutout.js';
+import { motionAssets } from './lib/motion.js';
+import { GUIDE, checkSupport, loadFont, renderAd, renderGuide } from './lib/render.js';
 import { planAds } from './lib/storyboard.js';
+import { makeZip } from './lib/zip.js';
 
 const $ = (id) => document.getElementById(id);
 const SCHEMA = 'videogen.product/1';
@@ -170,6 +174,64 @@ async function collectAssets() {
   return assets;
 }
 
+// ---------- 4. mișcarea: pachetul pentru modelul video ----------
+
+const NEGATIVE_PROMPT = 'deformed product, changed shape, wrong proportions, extra objects, duplicated product, '
+  + 'melting, morphing, extra fingers, deformed hands, text, watermark, logo, blurry, low quality, flicker';
+
+function guideReadme(asset, cut) {
+  return [
+    'VideoGen – pachetul pentru modelul video (pasul 3)',
+    '',
+    `Scena: ${asset.title}`,
+    `Produsul decupat din: ${cut.source} (${cut.method})`,
+    '',
+    'ghid.mp4        animația ghid: produsul real (pixeli din poză), mișcat de cod; scena e o schiță',
+    'masca.mp4       masca produsului, cadru cu cadru (alb = produs)',
+    'cadru-0.png     primul cadru al ghidului (imaginea de start pentru modelul video)',
+    'masca-0.png     masca primului cadru',
+    'produs.png      produsul decupat (fundal transparent)',
+    'prompt.json     textul pentru model, formatul (720x1280, 81 de cadre la 16 fps) și ce nu vrem',
+    '',
+    'Pasul 3: Wan 2.2 (licență Apache 2.0), video-to-video, cu ghid.mp4 ca structură/mișcare și cadru-0.png ca',
+    'imagine de start, face scena realistă. Pasul 4: în fiecare cadru generat, produsul din zona măștii e comparat',
+    'cu produs.png; cadrele unde s-a schimbat sunt respinse și înlocuite cu ghidul.',
+  ].join('\n');
+}
+
+async function showMotion(asset, cut, product) {
+  const label = 'Pregătesc pachetul pentru modelul video…';
+  setProgress(0.99, label);
+  const out = await renderGuide(asset);
+  const cutoutBlob = await new Promise((r) => (asset.role === 'action' ? cut.single : cut.whole).toBlob(r, 'image/png'));
+  const meta = {
+    schema: 'videogen.guide/1',
+    product: product.name || null,
+    scene: asset.title,
+    model: 'Wan 2.2 (Apache-2.0), video-to-video',
+    ...GUIDE,
+    prompt: asset.prompt,
+    negative_prompt: NEGATIVE_PROMPT,
+    cutout_source: cut.source,
+    cutout_method: cut.method,
+  };
+  const zip = await makeZip([
+    { name: 'CITESTE.txt', data: guideReadme(asset, cut) },
+    { name: 'prompt.json', data: JSON.stringify(meta, null, 2) },
+    { name: 'ghid.mp4', data: out.guide },
+    { name: 'masca.mp4', data: out.mask },
+    { name: 'cadru-0.png', data: out.firstFrame },
+    { name: 'masca-0.png', data: out.firstMask },
+    { name: 'produs.png', data: cutoutBlob },
+  ]);
+  $('cutout-preview').src = URL.createObjectURL(cutoutBlob);
+  $('cutout-info').textContent = `Decupat din ${cut.source} · ${cut.method}`;
+  $('guide-preview').src = URL.createObjectURL(out.guide);
+  $('mask-preview').src = URL.createObjectURL(out.mask);
+  $('guide-download').href = URL.createObjectURL(zip);
+  $('motion-result').hidden = false;
+}
+
 $('generate').addEventListener('click', async () => {
   showError('form-error', '');
   if (!shop.images.length && !$('photos').files.length && !$('videos').files.length) {
@@ -185,7 +247,22 @@ $('generate').addEventListener('click', async () => {
     await loadFont('fonts/Montserrat-Variable.ttf');
     const assets = await collectAssets();
     if (!assets.length) throw new Error('Nu am găsit nicio poză destul de mare (minimum 400 px).');
-    const plans = planAds(currentProduct(), assets, count);
+    const product = currentProduct();
+
+    // Mișcarea: produsul decupat din poză și animat. Dacă decuparea nu reușește, reclamele se fac doar din poze.
+    let motion = [];
+    let cut = null;
+    $('motion-result').hidden = true;
+    const images = assets.filter((a) => a.kind === 'image');
+    if ($('motion').checked && images.length) {
+      setProgress(0, 'Decupez produsul din poze…');
+      cut = await cutoutProduct(images, { onStatus: (m) => setProgress(0, m) }).catch((e) => {
+        console.error('decupare', e);
+        return null;
+      });
+      if (cut) motion = motionAssets(cut, product);
+    }
+    const plans = planAds(product, [...motion, ...assets], count);
 
     $('clips').replaceChildren();
     $('results').hidden = false;
@@ -198,7 +275,10 @@ $('generate').addEventListener('click', async () => {
       });
       $('clips').append(clipCard(plan, result));
     }
-    setProgress(1, support.audio ? 'Gata.' : 'Gata. Browserul tău nu poate crea sunet AAC, așa că reclamele sunt fără sunet.');
+    if (motion.length) await showMotion(motion[0], cut, product);
+    let done = support.audio ? 'Gata.' : 'Gata. Browserul tău nu poate crea sunet AAC, așa că reclamele sunt fără sunet.';
+    if ($('motion').checked && !cut) done += ' Nu am reușit să decupez produsul din poze, așa că reclamele nu au cadre în mișcare.';
+    setProgress(1, done);
   } catch (e) {
     console.error(e);
     showError('form-error', e instanceof AssetError ? e.message : `Eroare la generare: ${e.message}`);

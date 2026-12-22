@@ -146,7 +146,8 @@ toată munca se face pe calculatorul utilizatorului.
 | Poze și clipuri încărcate | citite local (`createImageBitmap`; clipurile decodate cu WebCodecs prin Mediabunny) |
 | Planul reclamelor | `web/lib/storyboard.js`, aceleași reguli ca în varianta server |
 | Montajul MP4 | `<canvas>` 1080×1920 + WebCodecs: H.264 și AAC, prin Mediabunny (MPL-2.0). Encoderul hardware e încercat întâi; dacă pică, se folosește cel software |
-| Vocea (următorul pas) | Supertonic 3 (ONNX Runtime Web), rulează în browser și știe română |
+| Mișcarea, pașii 1–2 | produsul decupat din poză și animat de cod (secțiunea 8d), plus pachetul pentru modelul video |
+| Vocea (amânată) | nu e prioritatea clientului acum; în browser ar merge Supertonic 3 (ONNX Runtime Web, știe română) |
 
 **Ce câștigăm:**
 - cost zero la orice volum;
@@ -175,6 +176,25 @@ de pe server. Mulți retaileri mari fac la fel. Nu ocolim protecția. Extractoru
    cerere automată spre site, iar pentru utilizator rămâne „un click pe pagina produsului”.
 3. **Fallback manual**: încarcă pozele + lipește descrierea.
 
+## 8d. Mișcarea: ghid programat, apoi model video
+
+Partea grea e produsul arătat în acțiune. Ideea e aceeași ca la randarea 3D + video-to-video, dar pornind
+direct de la poza reală: **mișcarea o decide codul, iar modelul video doar o face realistă.**
+
+| Pas | Ce face | Unde rulează | Stare |
+|---|---|---|---|
+| 1. Decupare | produsul scos din poza pe fundal uniform; se alege automat poza fără text sau cote în jur; produsul lung e culcat pe axa lui, cu capătul de lucru (partea groasă) în față | browser (`web/lib/cutout.js`) | gata |
+| 2. Animație ghid | produsul real e mișcat pe o traiectorie; un obiect flexibil e tăiat în felii și așezat pe o curbă de lungime constantă (se îndoaie, dar nu se lungește). Scena e o schiță (calorifer, studio). Ieșire: ghid + mască cadru cu cadru, 720×1280, 81 de cadre la 16 fps | browser (`web/lib/motion.js`) | gata; e folosit și direct în reclame, drept cadru „în acțiune” sigur |
+| 3. Realism | Wan 2.2 (Apache 2.0), video-to-video: ghidul dă structura și mișcarea, primul cadru dă aspectul; promptul adaugă mâna, lumina, mediul | GPU | în lucru |
+| 4. Verificare | în zona măștii, produsul generat e comparat cu decupajul real (similaritate + formă); cadrele care au deviat sunt respinse și înlocuite cu ghidul | GPU / CPU | în lucru |
+
+Scena e aleasă deocamdată cu reguli (cuvinte din nume și forma produsului): peria lungă merge la calorifer, orice
+produs primește și prezentarea în studio. În producție, un VLM alege scena, iar biblioteca de scene crește pe
+categorii de produs.
+
+Pagina oferă la final **pachetul pentru modelul video** (ZIP): ghid, mască, primul cadru, produsul decupat,
+prompt. Notebook-ul de la pasul 3 pornește exact de la acest pachet.
+
 ## 9. Alternative evaluate și respinse (material pentru vocal)
 
 | Variantă | De ce nu |
@@ -187,6 +207,7 @@ de pe server. Mulți retaileri mari fac la fel. Nu ocolim protecția. Extractoru
 | LTX-2 ca model principal | bun și rapid, dar licența are prag de venit; Wan 2.2 e Apache 2.0 |
 | XTTS-v2 pentru voce | licență non-comercială |
 | ComfyUI ca motor | rapid de prototipat, dar grafurile JSON sunt greu de versionat, testat și explicat linie cu linie |
+| Decupare cu AI direct în browser (BiRefNet_lite, MIT, prin Transformers.js) | încercat în decembrie 2026: pe WebGPU pică la rulare (eroare de shader în ONNX Runtime, și pe o placă Intel reală), iar pe procesor rămâne fără memorie la 1024 px. Variantele mai mici au 220–470 MB. RMBG are licență necomercială. În browser rămâne decuparea clasică (fundal uniform); decuparea cu AI trece pe GPU, la pasul 3 |
 
 ## 10. Unde va da greș (onest)
 
