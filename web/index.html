@@ -89,8 +89,10 @@
   <section id="motion-result" class="card" hidden>
     <h2>Mișcarea: ce primește modelul video</h2>
     <p class="small">Produsul e decupat din poza reală și mișcat de cod, deci arată exact ca în poză. Pasul următor
-      (în lucru, pe GPU): un model video open-source (Wan 2.2) face scena realistă pornind de la acest ghid, iar
-      masca verifică, cadru cu cadru, că produsul a rămas neschimbat.</p>
+      rulează pe un GPU gratuit (<a href="https://github.com/George04060/videogen/tree/main/kaggle">notebook Kaggle</a>):
+      un model video open-source (Wan VACE) face scena realistă pornind de la acest ghid, apoi produsul real e pus
+      înapoi peste fiecare cadru, exact unde spune masca. Clipul rezultat (final.mp4) îl încarci mai sus, la
+      „Clipuri cu produsul”.</p>
     <div class="motion-grid">
       <figure><img id="cutout-preview" alt="Produsul decupat"><figcaption id="cutout-info" class="small"></figcaption></figure>
       <figure><video id="guide-preview" controls playsinline muted loop></video><figcaption class="small">Animația ghid</figcaption></figure>

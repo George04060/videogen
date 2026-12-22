@@ -18,7 +18,8 @@ generativ ar avea voie doar în jurul produsului. Detalii, alternative respinse 
 2. Pe pagina oricărui produs, din orice magazin, apeși butonul, apoi „Fă reclamă în VideoGen”.
 3. Alegi câte reclame vrei și apeși **Generează**. Le vezi și le descarci ca MP4.
 4. Cu „Produsul în mișcare” bifat, produsul e decupat din poză și animat (în acțiune și în studio). Primești și
-   pachetul pentru modelul video: animația ghid, masca produsului și promptul (pașii 3–4, pe GPU, sunt în lucru).
+   pachetul pentru modelul video: animația ghid, masca produsului și promptul. Pe acesta îl rulezi în notebook-ul
+   din [kaggle/](kaggle/README.md) (GPU gratuit), iar clipul realist rezultat îl încarci înapoi ca „clip”.
 
 Fără buton: încarci direct poze și/sau clipuri cu produsul și completezi numele și prețul.
 
@@ -28,6 +29,7 @@ Fără buton: încarci direct poze și/sau clipuri cu produsul și completezi nu
 |---|---|
 | [web/](web/) | **aplicația demo**, care rulează integral în browser (GitHub Pages). Montaj cu `<canvas>` + WebCodecs ([Mediabunny](https://github.com/Vanilagy/mediabunny)) |
 | [bookmarklet/](bookmarklet/) | butonul „Fă reclamă”: citește produsul (date structurate, galerie, descriere) din pagina deschisă în browser |
+| [kaggle/](kaggle/) | pașii 3–4 ai mișcării, pe GPU-ul gratuit din Kaggle: ghidul devine video realist (Wan 2.1 VACE 1.3B), apoi produsul real e pus înapoi peste fiecare cadru |
 | [app/](app/) | aceeași logică pe server (Python, FastAPI, FFmpeg): drumul spre producție, unde intră GPU-ul pentru voce, LLM și cadre generative |
 | [docs/](docs/) | arhitectura, deciziile și limitele |
 

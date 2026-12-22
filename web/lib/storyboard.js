@@ -1,8 +1,9 @@
 // Planul reclamelor: produs + materiale → N storyboard-uri (cadre, texte, voce).
 // Portat din app/pipeline/storyboard.py, ca să ruleze în browser. Bazat pe reguli, fără AI:
 // hook din șabloane, beneficii extrase din descriere, preț, CTA. Structura: hook → beneficii → detalii → preț → CTA.
-// În plus față de varianta server: animațiile ghid (lib/motion.js). Scena „în acțiune” deschide reclama (hook),
-// iar prezentarea în studio e folosită întâi la preț și CTA.
+// În plus față de varianta server: animațiile ghid (lib/motion.js). Clipurile încărcate (filmări reale sau clipul
+// realist făcut din ghid pe GPU) deschid reclama; fără ele, o deschide scena „în acțiune”. Prezentarea în studio e
+// folosită întâi la preț și CTA.
 
 export const MIN_TOTAL = 32;
 export const MAX_TOTAL = 48;
@@ -107,7 +108,7 @@ function planOne(variant, name, found, price, assets) {
   const videos = rotate(assets.filter((a) => a.kind === 'video'), variant);
   const scenes = rotate(assets.filter((a) => a.kind === 'image' && !a.packshot), variant);
   const packshots = rotate(assets.filter((a) => a.kind === 'image' && a.packshot), variant);
-  const lively = cycle([...actions, ...videos, ...scenes, ...packshots]);
+  const lively = cycle([...videos, ...actions, ...scenes, ...packshots]);
   const cleanFirst = cycle([...studio, ...packshots, ...scenes, ...videos]);
   const motions = cycle(rotate(MOTIONS, variant));
   const videoUses = new Map();

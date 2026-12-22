@@ -1,0 +1,295 @@
+"""VideoGen, pașii 3–4 ai mișcării: animația ghid → video realist, cu produsul real păstrat.
+
+Intrarea e pachetul descărcat din pagina VideoGen (ZIP sau dezarhivat): ghid.mp4 (produsul real mișcat de cod),
+masca.mp4 (unde e produsul, cadru cu cadru), produs.png, prompt.json.
+
+3. Realism: Wan 2.1 VACE 1.3B (Apache 2.0), video-to-video. Din ghid se calculează adâncimea fiecărui cadru
+   (Depth Anything V2 Small, Apache 2.0); modelul generează o scenă realistă care respectă forma și mișcarea din
+   ghid. Produsul decupat e dat și ca imagine de referință.
+4. Fidelitate: peste fiecare cadru generat se pune înapoi produsul real (pixelii din ghid, adică din poză), exact
+   unde spune masca. Se măsoară și cât a deviat modelul pe zona produsului: e dovada că fără pasul 4 produsul
+   s-ar fi schimbat.
+
+Rulează pe GPU-ul gratuit din Kaggle (T4, 16 GB). Varianta de producție, pe un GPU mai mare: Wan 2.2 (același
+tip de licență). `--proba` sare peste modele și verifică pe procesor restul lanțului (citire, compoziție, rapoarte).
+"""
+
+import argparse
+import gc
+import json
+import time
+import zipfile
+from pathlib import Path
+
+import imageio.v2 as imageio
+import numpy as np
+from PIL import Image, ImageFilter
+
+MODEL_ID = "Wan-AI/Wan2.1-VACE-1.3B-diffusers"
+DEPTH_ID = "depth-anything/Depth-Anything-V2-Small-hf"
+GEN_W, GEN_H = 480, 848  # 9:16, multipli de 16, aproape de rezoluția nativă a modelului 1.3B (480p)
+FPS = 16
+
+# Ce nu vrem să vedem; în engleză, ca promptul (Wan e antrenat pe engleză și chineză).
+NEGATIVE = ("blurry, low quality, jpeg artifacts, overexposed, static, still picture, text, subtitles, watermark, "
+            "logo, deformed, disfigured, melting, morphing object, changed shape, extra objects, duplicated object, "
+            "extra fingers, fused fingers, poorly drawn hands, messy background, flicker")
+
+
+# ---------- pachetul ----------
+
+def find_package(root: Path) -> Path:
+    """Folderul cu prompt.json. Kaggle dezarhivează singur ZIP-urile încărcate ca dataset; dacă găsim doar ZIP-ul,
+    îl dezarhivăm noi."""
+    for meta in sorted(root.rglob("prompt.json")):
+        if (meta.parent / "ghid.mp4").exists():
+            return meta.parent
+    for archive in sorted(root.rglob("*.zip")):
+        with zipfile.ZipFile(archive) as z:
+            if "prompt.json" in z.namelist():
+                target = Path("pachet")
+                z.extractall(target)
+                return target
+    raise FileNotFoundError(f"Nu găsesc pachetul VideoGen (prompt.json + ghid.mp4) în {root}")
+
+
+def read_video(path: Path) -> list[np.ndarray]:
+    with imageio.get_reader(str(path), "ffmpeg") as reader:
+        return [np.asarray(frame)[..., :3] for frame in reader]
+
+
+def write_video(path: Path, frames, fps: int = FPS, block: int = 16) -> None:
+    with imageio.get_writer(str(path), fps=fps, codec="libx264", quality=8, pixelformat="yuv420p",
+                            macro_block_size=block) as writer:
+        for frame in frames:
+            writer.append_data(np.asarray(frame, dtype=np.uint8))
+
+
+def load_package(folder: Path) -> dict:
+    meta = json.loads((folder / "prompt.json").read_text(encoding="utf-8"))
+    guide = read_video(folder / "ghid.mp4")
+    mask = [f[..., 0] for f in read_video(folder / "masca.mp4")]
+    n = min(len(guide), len(mask), meta.get("frames", 81))
+    n = (n - 1) // 4 * 4 + 1  # Wan cere 4k+1 cadre
+    return {"meta": meta, "guide": guide[:n], "mask": mask[:n],
+            "product": Image.open(folder / "produs.png").convert("RGBA")}
+
+
+# ---------- pasul 3: intrările pentru model ----------
+
+def depth_video(frames: list[np.ndarray]) -> list[Image.Image]:
+    """Adâncimea fiecărui cadru din ghid, normalizată o singură dată pentru tot clipul (altfel ar pâlpâi).
+    Aproape = deschis, ca în adnotatorul de adâncime folosit la antrenarea VACE."""
+    import torch
+    from transformers import pipeline
+
+    estimator = pipeline("depth-estimation", model=DEPTH_ID, device=0 if torch.cuda.is_available() else -1)
+    depths = [out["predicted_depth"].squeeze().float().cpu().numpy()
+              for out in estimator([Image.fromarray(f) for f in frames], batch_size=8)]
+    del estimator
+    gc.collect()
+    lo = min(d.min() for d in depths)
+    hi = max(d.max() for d in depths)
+    images = []
+    for d in depths:
+        gray = ((d - lo) / max(hi - lo, 1e-6) * 255).astype(np.uint8)
+        images.append(Image.fromarray(gray).convert("RGB").resize((GEN_W, GEN_H), Image.BICUBIC))
+    return images
+
+
+def reference_image(product: Image.Image) -> Image.Image:
+    """Produsul decupat, centrat pe alb, la rezoluția de generare."""
+    canvas = Image.new("RGB", (GEN_W, GEN_H), (255, 255, 255))
+    scale = min(GEN_W * 0.9 / product.width, GEN_H * 0.9 / product.height)
+    item = product.resize((max(1, round(product.width * scale)), max(1, round(product.height * scale))), Image.LANCZOS)
+    canvas.paste(item, ((GEN_W - item.width) // 2, (GEN_H - item.height) // 2), item)
+    return canvas
+
+
+def encode_prompt(prompt: str):
+    """Textul: encoderul UMT5 (11 GB) rulează o singură dată, pe procesor, în bf16. În fp16 poate da valori infinite,
+    iar pe T4 n-ar încăpea lângă modelul video. După codare îl eliberăm."""
+    import torch
+    from diffusers import WanVACEPipeline
+
+    t0 = time.time()
+    encoder = WanVACEPipeline.from_pretrained(MODEL_ID, transformer=None, vae=None, torch_dtype=torch.bfloat16)
+    with torch.no_grad():
+        embeds = encoder.encode_prompt(
+            prompt=prompt, negative_prompt=NEGATIVE, do_classifier_free_guidance=True,
+            max_sequence_length=512, device=torch.device("cpu"), dtype=torch.bfloat16)
+    del encoder
+    gc.collect()
+    print(f"prompt codat în {time.time() - t0:.0f} s")
+    return embeds
+
+
+def generate(pack: dict, control: list[Image.Image], embeds, *, dtype, steps: int, seed: int,
+             conditioning: float) -> list[np.ndarray]:
+    import torch
+    from diffusers import AutoencoderKLWan, WanVACEPipeline
+    from diffusers.schedulers.scheduling_unipc_multistep import UniPCMultistepScheduler
+
+    prompt_embeds, negative_embeds = embeds
+    vae = AutoencoderKLWan.from_pretrained(MODEL_ID, subfolder="vae", torch_dtype=torch.float32)
+    pipe = WanVACEPipeline.from_pretrained(MODEL_ID, vae=vae, text_encoder=None, tokenizer=None, torch_dtype=dtype)
+    pipe.scheduler = UniPCMultistepScheduler.from_config(pipe.scheduler.config, flow_shift=3.0)  # 3.0 pentru 480p
+    pipe.to("cuda")
+    if hasattr(pipe.vae, "enable_tiling"):
+        pipe.vae.enable_tiling()
+
+    n = len(control)
+    t0 = time.time()
+    try:
+        frames = pipe(
+            video=control,
+            mask=[Image.new("L", (GEN_W, GEN_H), 255)] * n,  # alb = generează totul, după adâncime
+            reference_images=[reference_image(pack["product"])],
+            conditioning_scale=conditioning,
+            prompt_embeds=prompt_embeds.to("cuda", dtype),
+            negative_prompt_embeds=negative_embeds.to("cuda", dtype),
+            height=GEN_H, width=GEN_W, num_frames=n,
+            num_inference_steps=steps, guidance_scale=5.0,
+            generator=torch.Generator().manual_seed(seed),
+            output_type="np",
+        ).frames[0]
+    finally:
+        del pipe, vae
+        gc.collect()
+        torch.cuda.empty_cache()
+    print(f"video generat în {(time.time() - t0) / 60:.1f} min ({dtype})")
+    return frames
+
+
+def realistic(pack: dict, control: list[Image.Image], *, steps: int, seed: int, conditioning: float):
+    """Pasul 3 cu plasă de siguranță: pe plăcile fără bf16 (T4, P100) încearcă fp16; dacă iese stricat (NaN sau
+    imagine uniformă), reia în fp32, mai lent, dar stabil."""
+    import torch
+
+    assert torch.cuda.is_available(), "Pasul 3 are nevoie de GPU (în Kaggle: Settings → Accelerator → GPU T4)."
+    major, _ = torch.cuda.get_device_capability()
+    print(f"GPU: {torch.cuda.get_device_name()}")
+    embeds = encode_prompt(pack["meta"]["prompt"])
+    for dtype in ([torch.bfloat16] if major >= 8 else [torch.float16, torch.float32]):
+        frames = generate(pack, control, embeds, dtype=dtype, steps=steps, seed=seed, conditioning=conditioning)
+        if np.isfinite(frames).all() and frames.std() > 0.02:
+            return [(np.clip(f, 0, 1) * 255).astype(np.uint8) for f in frames]
+        print(f"rezultatul în {dtype} e stricat (NaN sau imagine uniformă); reiau")
+    raise RuntimeError("Generarea a eșuat și în fp32.")
+
+
+# ---------- pasul 4: produsul real înapoi + verificarea ----------
+
+def soft_mask(mask: np.ndarray) -> np.ndarray:
+    """Masca produsului, strânsă cu 1 px (marginea ghidului amestecă produsul cu schița din spate) și netezită."""
+    img = Image.fromarray(mask).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.2))
+    return np.asarray(img, dtype=np.float32)[..., None] / 255.0
+
+
+def edges(gray: np.ndarray) -> np.ndarray:
+    gx = np.zeros_like(gray)
+    gy = np.zeros_like(gray)
+    gx[:, 1:-1] = gray[:, 2:] - gray[:, :-2]
+    gy[1:-1, :] = gray[2:, :] - gray[:-2, :]
+    return np.hypot(gx, gy)
+
+
+def product_drift(generated: np.ndarray, guide: np.ndarray, mask: np.ndarray) -> dict:
+    """Cât a schimbat modelul produsul, în zona lui: culoare (diferența medie) și formă/textură (cât de diferite
+    sunt contururile). 0 = identic."""
+    inside = np.asarray(Image.fromarray(mask).filter(ImageFilter.MinFilter(5))) > 127
+    if inside.sum() < 50:
+        return {"pixeli": int(inside.sum()), "culoare": None, "contur": None}
+    g = generated.astype(np.float32)
+    r = guide.astype(np.float32)
+    color = float(np.abs(g - r)[inside].mean() / 255)
+    eg = edges(g.mean(axis=2))[inside]
+    er = edges(r.mean(axis=2))[inside]
+    cosine = float((eg * er).sum() / (np.linalg.norm(eg) * np.linalg.norm(er) + 1e-6))
+    return {"pixeli": int(inside.sum()), "culoare": round(color, 4), "contur": round(1 - cosine, 4)}
+
+
+def finish(pack: dict, generated: list[np.ndarray], out: Path) -> dict:
+    """Aduce generarea la rezoluția ghidului, pune produsul real înapoi și scrie videourile + raportul."""
+    guide, mask = pack["guide"], pack["mask"]
+    h, w = guide[0].shape[:2]
+    raw, final, compare, drift = [], [], [], []
+    for g, m, gen in zip(guide, mask, generated):
+        up = np.asarray(Image.fromarray(gen).resize((w, h), Image.LANCZOS))
+        alpha = soft_mask(m)
+        composed = (up * (1 - alpha) + g * alpha).astype(np.uint8)
+        raw.append(up)
+        final.append(composed)
+        drift.append(product_drift(up, g, m))
+        small = [np.asarray(Image.fromarray(x).resize((w // 2, h // 2), Image.LANCZOS)) for x in (g, up, composed)]
+        compare.append(np.concatenate(small, axis=1))
+
+    out.mkdir(parents=True, exist_ok=True)
+    write_video(out / "final.mp4", final)
+    write_video(out / "brut.mp4", raw)
+    write_video(out / "comparatie.mp4", compare, block=8)  # 3 × 360 = 1080 px: se împarte la 8, nu la 16
+    Image.fromarray(final[len(final) // 2]).save(out / "cadru-final.png")
+
+    measured = [d for d in drift if d["culoare"] is not None]
+    summary = {
+        "cadre": len(final),
+        "rezolutie": [w, h],
+        "fps": FPS,
+        "deviere_produs_fara_pasul_4": {
+            "culoare_medie": round(float(np.mean([d["culoare"] for d in measured])), 4) if measured else None,
+            "contur_mediu": round(float(np.mean([d["contur"] for d in measured])), 4) if measured else None,
+            "cadre_cu_deviere_mare": sum(1 for d in measured if d["contur"] > 0.35 or d["culoare"] > 0.15),
+        },
+        "pe_cadru": drift,
+        "fisiere": {
+            "final.mp4": "scena generată + produsul real pus înapoi (de folosit în reclamă)",
+            "brut.mp4": "ce a generat modelul, fără pasul 4",
+            "comparatie.mp4": "ghid | brut | final, unul lângă altul",
+        },
+    }
+    (out / "raport.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    return summary
+
+
+# ---------- tot lanțul ----------
+
+def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 1.0,
+        proba: bool = False) -> dict:
+    folder = find_package(input_root)
+    pack = load_package(folder)
+    print(f"pachet: {folder} · scena „{pack['meta'].get('scene')}” · {len(pack['guide'])} cadre")
+    t0 = time.time()
+    if proba:
+        # Fără modele: „generarea” e ghidul micșorat, cu culorile alterate. Verifică doar restul lanțului.
+        generated = [np.ascontiguousarray(np.asarray(
+            Image.fromarray(f).resize((GEN_W, GEN_H)).filter(ImageFilter.GaussianBlur(2)))[..., ::-1])
+            for f in pack["guide"]]
+    else:
+        control = depth_video(pack["guide"])
+        out.mkdir(parents=True, exist_ok=True)
+        control[0].save(out / "adancime-0.png")
+        generated = realistic(pack, control, steps=steps, seed=seed, conditioning=conditioning)
+    summary = finish(pack, generated, out)
+    summary["durata_min"] = round((time.time() - t0) / 60, 1)
+    (out / "raport.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({k: v for k, v in summary.items() if k != "pe_cadru"}, ensure_ascii=False, indent=2))
+    return summary
+
+
+if __name__ == "__main__":
+    import sys
+    sys.stdout.reconfigure(encoding="utf-8")  # consola Windows; pe Kaggle e deja UTF-8
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("intrare", type=Path, help="folderul sau ZIP-ul cu pachetul din pagina VideoGen")
+    parser.add_argument("--iesire", type=Path, default=Path("rezultat"))
+    parser.add_argument("--pasi", type=int, default=25)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--control", type=float, default=1.0, help="cât de strict urmează ghidul (0.5–1.0)")
+    parser.add_argument("--proba", action="store_true", help="fără modele, doar pe procesor")
+    a = parser.parse_args()
+    root = a.intrare
+    if root.suffix == ".zip":
+        with zipfile.ZipFile(root) as z:
+            z.extractall(a.iesire.parent / "pachet")
+        root = a.iesire.parent / "pachet"
+    run(root, a.iesire, steps=a.pasi, seed=a.seed, conditioning=a.control, proba=a.proba)
