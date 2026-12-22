@@ -1,0 +1,20 @@
+[project]
+name = "videogen"
+version = "0.1.0"
+description = "Reclame video verticale (Meta, TikTok) generate din pagina produsului"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "python-multipart>=0.0.9",
+  "httpx>=0.27",
+  "beautifulsoup4>=4.12",
+  "pillow>=11",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "playwright>=1.45"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: randează video (câteva secunde)"]

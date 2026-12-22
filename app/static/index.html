@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VideoGen – reclame video din pagina produsului</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>VideoGen</h1>
+    <p class="lead">Pui produsul, primești reclame video verticale gata de urcat pe Meta și TikTok.</p>
+  </header>
+
+  <form id="form" class="card">
+    <label class="field">
+      <span class="label">Linkul produsului</span>
+      <input type="url" name="url" placeholder="https://magazin.ro/produs/..." autocomplete="off">
+    </label>
+
+    <div class="row">
+      <label class="field drop">
+        <span class="label">Poze cu produsul <em>opțional</em></span>
+        <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple>
+        <span class="hint" data-for="photos">JPG, PNG sau WebP, până la 20</span>
+      </label>
+      <label class="field drop">
+        <span class="label">Clipuri cu produsul <em>opțional</em></span>
+        <input type="file" name="videos" accept="video/mp4,video/quicktime,video/webm" multiple>
+        <span class="hint" data-for="videos">MP4 sau MOV, până la 6. Filmările reale arată produsul cel mai fidel.</span>
+      </label>
+    </div>
+
+    <details>
+      <summary>Magazinul blochează linkul?</summary>
+      <p class="small">Unele magazine nu lasă programele să le citească paginile. Încarcă pozele de mai sus sau
+        folosește <a href="/static/install.html" target="_blank">butonul „Fă reclamă”</a> din browser și pune aici
+        fișierul descărcat.</p>
+      <label class="field">
+        <span class="label">Fișier de la butonul „Fă reclamă”</span>
+        <input type="file" name="product_file" accept="application/json,.json">
+      </label>
+    </details>
+
+    <div class="field">
+      <span class="label">Câte reclame?</span>
+      <div class="count" role="radiogroup">
+        <label><input type="radio" name="count" value="1"><span>1</span></label>
+        <label><input type="radio" name="count" value="2" checked><span>2</span></label>
+        <label><input type="radio" name="count" value="3"><span>3</span></label>
+        <label><input type="radio" name="count" value="4"><span>4</span></label>
+        <label><input type="radio" name="count" value="5"><span>5</span></label>
+      </div>
+    </div>
+
+    <p id="form-error" class="error" hidden></p>
+    <button type="submit" id="submit">Generează reclamele</button>
+  </form>
+
+  <section id="progress" class="card" hidden>
+    <div class="progress-head">
+      <strong id="product-name">Produs</strong>
+      <span id="progress-pct">0%</span>
+    </div>
+    <div class="bar"><div id="bar-fill"></div></div>
+    <p id="step" class="small">În așteptare…</p>
+    <p id="job-error" class="error" hidden></p>
+  </section>
+
+  <section id="results" hidden>
+    <h2>Reclamele tale</h2>
+    <div id="clips" class="clips"></div>
+    <button type="button" id="again" class="secondary">Generează pentru alt produs</button>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

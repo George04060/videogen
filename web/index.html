@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VideoGen – reclame video din pagina produsului</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>VideoGen</h1>
+    <p class="lead">Din produs, reclame video verticale gata de urcat pe Meta și TikTok. Totul rulează în
+      browserul tău: nimic nu se trimite pe vreun server.</p>
+  </header>
+
+  <p id="support-error" class="error" hidden></p>
+
+  <section class="card">
+    <h2><span class="step">1</span> Produsul</h2>
+
+    <div class="shop">
+      <div>
+        <strong>Din magazin, cu un click</strong>
+        <p class="small">Trage butonul în bara de semne de carte (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> o
+          afișează). Apoi, pe pagina oricărui produs, apasă-l și alege „Fă reclamă în VideoGen”.</p>
+      </div>
+      <a id="bookmarklet" class="bookmarklet" href="#" title="Trage-mă în bara de semne de carte">🎬 Fă reclamă</a>
+    </div>
+
+    <div id="product-summary" class="summary" hidden></div>
+
+    <div class="row">
+      <label class="field drop">
+        <span class="label">Poze cu produsul <em>opțional</em></span>
+        <input type="file" id="photos" accept="image/jpeg,image/png,image/webp" multiple>
+        <span class="hint">JPG, PNG sau WebP</span>
+      </label>
+      <label class="field drop">
+        <span class="label">Clipuri cu produsul <em>opțional</em></span>
+        <input type="file" id="videos" accept="video/mp4,video/quicktime,video/webm" multiple>
+        <span class="hint">MP4 sau MOV. Filmările reale arată produsul cel mai fidel.</span>
+      </label>
+    </div>
+
+    <details id="details">
+      <summary>Detalii produs (se completează singure din magazin)</summary>
+      <label class="field"><span class="label">Nume</span><input type="text" id="name"></label>
+      <div class="row">
+        <label class="field"><span class="label">Preț</span><input type="text" id="price" placeholder="ex. 49,90"></label>
+        <label class="field"><span class="label">Monedă</span><input type="text" id="currency" value="RON"></label>
+      </div>
+      <label class="field"><span class="label">Descriere / beneficii</span><textarea id="description" rows="5"></textarea></label>
+      <label class="field"><span class="label">Sau fișierul descărcat de buton</span>
+        <input type="file" id="product-file" accept="application/json,.json"></label>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2><span class="step">2</span> Reclamele</h2>
+    <div class="field">
+      <span class="label">Câte reclame?</span>
+      <div class="count" role="radiogroup">
+        <label><input type="radio" name="count" value="1"><span>1</span></label>
+        <label><input type="radio" name="count" value="2" checked><span>2</span></label>
+        <label><input type="radio" name="count" value="3"><span>3</span></label>
+        <label><input type="radio" name="count" value="4"><span>4</span></label>
+        <label><input type="radio" name="count" value="5"><span>5</span></label>
+      </div>
+    </div>
+    <p id="form-error" class="error" hidden></p>
+    <button type="button" id="generate">Generează reclamele</button>
+    <div id="progress" hidden>
+      <div class="bar"><div id="bar-fill"></div></div>
+      <p id="step" class="small"></p>
+    </div>
+  </section>
+
+  <section id="results" hidden>
+    <h2>Reclamele tale</h2>
+    <div id="clips" class="clips"></div>
+  </section>
+
+  <footer class="small">Cod sursă și explicații: <a href="https://github.com/George04060/videogen" id="repo-link">GitHub</a>.
+    Pozele și clipurile rămân pe calculatorul tău.</footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
