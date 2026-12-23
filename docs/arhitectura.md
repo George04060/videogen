@@ -185,12 +185,20 @@ direct de la poza reală: **mișcarea o decide codul, iar modelul video doar o f
 |---|---|---|---|
 | 1. Decupare | produsul scos din poza pe fundal uniform; se alege automat poza fără text sau cote în jur; produsul lung e culcat pe axa lui, cu capătul de lucru (partea groasă) în față | browser (`web/lib/cutout.js`) | gata |
 | 2. Animație ghid | produsul real e mișcat pe o traiectorie; un obiect flexibil e tăiat în felii și așezat pe o curbă de lungime constantă (se îndoaie, dar nu se lungește). Scena e o schiță (calorifer, studio). Ieșire: ghid + mască cadru cu cadru, 720×1280, 81 de cadre la 16 fps | browser (`web/lib/motion.js`) | gata; e folosit și direct în reclame, drept cadru „în acțiune” sigur |
-| 3. Realism | adâncimea fiecărui cadru din ghid (Depth Anything V2 Small) e controlul pentru Wan VACE, video-to-video; produsul decupat e imagine de referință; promptul adaugă mâna, lumina, mediul. Demo: Wan 2.1 VACE 1.3B (încape pe T4-ul gratuit din Kaggle); producție: Wan 2.2, aceeași licență Apache 2.0 | GPU (`kaggle/pas3.py`) | scris și verificat fără GPU; de rulat pe Kaggle |
+| 3. Realism | Wan VACE, video-to-video. Pe zona produsului primește pixelii reali din ghid, ca zonă fixă (mască neagră); în rest, adâncimea fiecărui cadru din ghid (Depth Anything V2 Small), ca zonă de generat. Produsul decupat e și imagine de referință; promptul adaugă mâna, lumina, mediul. Demo: Wan 2.1 VACE 1.3B (încape pe T4-ul gratuit din Kaggle); producție: Wan 2.2, aceeași licență Apache 2.0 | GPU (`kaggle/pas3.py`) | rulat o dată pe Kaggle (vezi mai jos); a doua rulare, cu produsul fix, pregătită |
 | 4. Fidelitate | produsul real (pixelii din ghid) e pus înapoi peste fiecare cadru generat, exact unde spune masca; se măsoară cât a deviat modelul pe zona produsului (culoare, contururi) ca dovadă | CPU (`kaggle/pas3.py`) | scris și verificat (`--proba`) |
 
 De ce produsul e pus înapoi, în loc să sperăm că modelul îl păstrează: știm exact, pe fiecare cadru, unde e
 produsul și cum arată, pentru că noi l-am mișcat. Modelul generează doar ce e în jur. Limita: dacă modelul
 desenează o mână peste mâner, produsul pus înapoi acoperă degetele; verificarea vizuală rămâne în `comparatie.mp4`.
+
+**Prima rulare pe Kaggle** (T4 gratuit, peria de calorifer, tot cadrul generat după adâncime, control 1.0): scena
+a ieșit mult mai realistă decât schița (lumină moale, plintă, parchet), cu forma caloriferului și mișcarea periei
+respectate. Dar modelul a reinventat produsul: perii dintre elemente au devenit o baghetă de lemn, iar mânerul, o
+lingură. Pasul 4 a pus peria reală înapoi, deci exact problema „produsul se schimbă” e rezolvată de pas 4. A rămas
+o dungă subțire de lemn pe lângă perie, unde bagheta inventată era mai lată decât produsul, și nu a apărut nicio
+mână, pentru că la control 1.0 modelul doar copiază ghidul. De aici a doua variantă: produsul e dat modelului ca
+pixeli ficși, ca să picteze doar în jurul lui, iar controlul coboară la 0.7, ca să aibă loc mâna.
 
 Scena e aleasă deocamdată cu reguli (cuvinte din nume și forma produsului): peria lungă merge la calorifer, orice
 produs primește și prezentarea în studio. În producție, un VLM alege scena, iar biblioteca de scene crește pe

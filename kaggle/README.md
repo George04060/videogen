@@ -5,7 +5,7 @@ realist în care produsul rămâne cel real.
 
 | Pas | Ce face | Model |
 |---|---|---|
-| 3. Realism | din ghid se calculează adâncimea fiecărui cadru; modelul video generează o scenă realistă care respectă forma și mișcarea | Depth Anything V2 Small + Wan 2.1 VACE 1.3B (ambele Apache 2.0) |
+| 3. Realism | modelul video primește produsul real ca zonă fixă și adâncimea fiecărui cadru din ghid în rest; pictează doar scena din jurul produsului, respectând forma și mișcarea | Depth Anything V2 Small + Wan 2.1 VACE 1.3B (ambele Apache 2.0) |
 | 4. Fidelitate | peste fiecare cadru generat se pune înapoi produsul real (pixelii din poză), exact unde spune masca; se măsoară cât a deviat modelul pe produs | fără model |
 
 De ce 1.3B și nu Wan 2.2: GPU-ul gratuit din Kaggle e un T4 cu 16 GB, fără bf16. Wan 2.2 (14B) cere o placă mai
@@ -23,6 +23,14 @@ mare; codul rămâne același, se schimbă doar modelul.
    (câțiva MB) și descarci, dacă vrei, clipul rezultat.
 6. Rezultatul e în tab-ul *Output*: `rezultat/final.mp4`. Îl încarci în pagina VideoGen la „Clipuri cu produsul”,
    iar reclamele îl folosesc primul.
+
+## Setări (celula de dinaintea ultimei)
+
+- `CONTROL` (implicit 0.7): cât de strict urmează modelul ghidul. 1.0 copiază ghidul și nu adaugă nimic; mai jos
+  lasă loc, de exemplu, mâinii care ține peria.
+- `PASTREAZA_PRODUSUL` (implicit True): produsul real e dat modelului ca pixeli ficși. Cu False, modelul generează
+  tot cadrul; la prima rulare a transformat astfel perii dintre elemente într-o baghetă de lemn.
+- `PASI`, `SEED`: finețea și varianta generării.
 
 ## Fișiere
 

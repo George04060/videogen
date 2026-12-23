@@ -22,7 +22,8 @@ INTRO = """# VideoGen – pașii 3–4: animația ghid → video realist, cu pro
    durează în total aproximativ 30–40 de minute pe T4.
 
 **Rezultatul** apare în `/kaggle/working/rezultat/` (tab-ul *Output*):
-`final.mp4` (de încărcat în pagina VideoGen la „Clipuri cu produsul”), `brut.mp4`, `comparatie.mp4`, `raport.json`.
+`final.mp4` (de încărcat în pagina VideoGen la „Clipuri cu produsul”), `brut.mp4`, `comparatie.mp4`, `raport.json`,
+plus `control-mijloc.png` și `masca-control-mijloc.png` (ce a primit modelul la cadrul din mijloc).
 
 Modele: Wan 2.1 VACE 1.3B și Depth Anything V2 Small, ambele Apache 2.0. Codul e explicat în
 [kaggle/pas3.py](https://github.com/George04060/videogen/blob/main/kaggle/pas3.py)."""
@@ -31,11 +32,15 @@ SETTINGS = """from pathlib import Path
 
 # Setări. PASI: mai mulți = mai fin, dar mai lent. CONTROL: 1.0 = urmează strict ghidul; 0.7 = lasă modelul
 # mai liber (de exemplu să adauge mâna care ține peria).
+# PASTREAZA_PRODUSUL: True = modelul primește produsul real ca pixeli ficși și pictează doar scena din jur;
+# False = generează tot cadrul după adâncime (varianta primei rulări, în care modelul a reinventat peria).
 PASI = 25
 SEED = 42
-CONTROL = 1.0
+CONTROL = 0.7
+PASTREAZA_PRODUSUL = True
 
-raport = run(Path("/kaggle/input"), Path("/kaggle/working/rezultat"), steps=PASI, seed=SEED, conditioning=CONTROL)"""
+raport = run(Path("/kaggle/input"), Path("/kaggle/working/rezultat"), steps=PASI, seed=SEED, conditioning=CONTROL,
+             keep_product=PASTREAZA_PRODUSUL)"""
 
 SHOW = """from IPython.display import Video
 

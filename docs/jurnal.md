@@ -1,0 +1,110 @@
+# Jurnalul proiectului: etapele, pe rând
+
+Ce am încercat, ce a mers, ce am lăsat deoparte și de ce. Ținut la zi pe parcurs, ca material pentru explicația
+către client (și pentru nota vocală: „de ce soluția asta, ce am încercat și am renunțat, unde dă greș”).
+Detaliile tehnice sunt în [arhitectura.md](arhitectura.md).
+
+---
+
+## Etapa 1: brief-ul și principiul (21.12.2026)
+
+**Cerința:** link de produs → câte clipuri vrei → reclame verticale 9:16 de 30–50 s, gata de urcat pe Meta și
+TikTok, fără editare manuală. Produsul trebuie să arate exact ca în realitate, pentru orice produs, sub 1 $ pe
+clip, fără generatoare video plătite și fără clipuri stock.
+
+**Decizia de bază:** pixelii produsului nu sunt generați de AI. Vin din pozele reale ale produsului și doar sunt
+mutați, scalați, animați. AI-ul are voie doar în jurul produsului (scena, lumina, mâna).
+
+**De ce:** orice model video care „desenează” produsul îl schimbă puțin (forme, texte, degete). Dacă produsul nu
+trece prin model, problema dispare din construcție, nu din noroc.
+
+## Etapa 2: citirea paginii de produs (21.12.2026)
+
+**Încercat:** descărcarea automată a paginii periei de pe un magazin mare.
+**Rezultat:** magazinul blochează cererile automate (protecție anti-bot). Mulți retaileri mari fac la fel.
+**Soluția:** un buton „Fă reclamă” (bookmarklet) pe care îl apeși pe pagina produsului, în browserul tău. Citește
+numele, prețul, descrierea și pozele din pagina deja deschisă. Nu ocolim nicio protecție și merge pe orice
+magazin. Plus varianta fără buton: încarci tu poze sau clipuri.
+
+## Etapa 3: primul montaj, pe server (21.12.2026)
+
+**Făcut:** un lanț Python + FFmpeg care face reclama din poze: mișcare de cameră, texte, preț, îndemn la
+cumpărare, mai multe variante diferite din același produs.
+**Problema:** un server înseamnă fie un calculator de-al nostru pornit tot timpul, fie un cont plătit în cloud.
+Pentru demo voiam cost 0 și fără conturi. Varianta server rămâne în repo ca drum spre producție.
+
+## Etapa 4: totul în browser, publicat gratuit (22.12.2026)
+
+**Făcut:** aceeași logică rescrisă să ruleze integral în browserul celui care folosește pagina (Chrome, Edge).
+Montajul video se face pe calculatorul utilizatorului, iar pagina e găzduită gratuit pe GitHub Pages.
+**Câștig:** cost zero la orice volum, niciun furnizor, pozele nu pleacă de pe calculatorul clientului.
+**Pierdere:** nu poți lipi direct un link (browserul nu are voie să citească alt site; de asta există butonul), iar
+modelele AI mari nu încap în browser.
+**Rezultat:** link public, testat cap-coadă: din pagina unui produs ies reclame MP4 1080×1920 de ~33 s.
+
+## Etapa 5: prioritatea devine mișcarea (22.12.2026)
+
+Clientul: vocea nu e o problemă acum (există servicii bune), **partea grea e mișcarea**, adică produsul arătat în
+acțiune, generat cu modele AI open-source. Vocea a fost amânată, tot efortul a mers pe mișcare.
+
+**Ideea:** la fel ca randarea 3D + video-to-video folosită de client, dar pornind direct de la poza reală:
+**mișcarea o decide codul, iar modelul video doar o face realistă.** Patru pași:
+1. decupăm produsul din poză;
+2. îl animăm prin cod (de exemplu, peria intră între elementele caloriferului, freacă, se îndoaie);
+3. un model video open-source transformă animația-schiță într-o scenă realistă;
+4. punem produsul real înapoi peste fiecare cadru generat.
+
+## Etapa 6: decuparea produsului (22.12.2026)
+
+**Încercat:** decupare cu AI direct în browser (un model open-source de eliminare a fundalului).
+**Rezultat:** pe placa video integrată pică la rulare, pe procesor rămâne fără memorie; variantele care ar merge au
+sute de MB, iar cea mai bună are licență necomercială. **Renunțat** în browser.
+**Soluția:** decupare clasică pe fundal uniform (pozele de magazin sunt aproape mereu pe alb), cu alegerea automată
+a pozei curate (fără texte sau cote în jur). Decuparea cu AI se mută pe GPU, în varianta de producție.
+
+## Etapa 7: animația ghid (22.12.2026)
+
+**Făcut:** produsul real e mișcat prin cod pe o traiectorie. Un obiect flexibil, cum e peria, e tăiat în felii
+și așezat pe o curbă, deci se îndoaie fără să se lungească.
+**Probleme rezolvate pe drum:** prima formulă de îndoire lungea peria cu până la 15%, rescrisă; între felii apăreau
+dungi fine, rezolvat prin suprapunere.
+**Rezultat:** din pagină ies un ghid video (720×1280, 5 s) și masca produsului, cadru cu cadru, împachetate ca
+intrare pentru modelul video. Animația ghid intră și direct în reclame, drept cadru „în acțiune” sigur.
+
+## Etapa 8: modelul video, pe GPU gratuit (22.12.2026)
+
+**Constrângere:** fără GPU pe calculatorul nostru, fără plată, fără risc de factură.
+**Soluția:** Kaggle, care oferă gratuit câteva ore de GPU pe săptămână (o placă T4), fără card; la limită se
+oprește, nu facturează. Modelul: **Wan 2.1 VACE 1.3B** (open-source, Apache 2.0), varianta care încape pe T4.
+Pentru producție, același cod cu **Wan 2.2** pe o placă mai mare.
+**Cum lucrează:** din ghid se calculează adâncimea fiecărui cadru (Depth Anything V2, open-source); modelul
+generează o scenă realistă care respectă forma și mișcarea din ghid. Apoi produsul real e pus înapoi și se
+măsoară cât l-ar fi schimbat modelul, ca dovadă.
+
+## Etapa 9: prima rulare reală (23.12.2026)
+
+**Setări:** tot cadrul generat de model după adâncime, urmând strict ghidul.
+
+**Ce a mers:**
+- scena a ieșit mult mai realistă decât schița (lumină moale, plintă, parchet);
+- forma caloriferului și mișcarea periei au fost respectate;
+- produsul final e peria reală, cu perii, spirala și mânerul din poză.
+
+**Ce n-a mers:**
+- **modelul a reinventat produsul:** perii dintre elemente au devenit o baghetă de lemn, iar mânerul, o lingură.
+  E exact problema de care se plânge clientul la generatoarele video. Pasul 4 a corectat-o, pentru că produsul
+  real e pus înapoi;
+- a rămas o dungă subțire de lemn pe lângă perie, acolo unde bagheta inventată era mai lată decât peria;
+- nu a apărut nicio mână: urmând strict ghidul, modelul doar l-a copiat.
+
+**Concluzie:** dovada că „produsul nu trece prin model” e necesar, nu opțional. Fără pasul 4, clipul ar fi arătat
+un alt produs.
+
+## Etapa 10: a doua rulare, cu produsul fix (23.12.2026, în curs)
+
+**Schimbat:**
+- modelul primește produsul real ca zonă pe care nu are voie să o modifice și pictează doar scena din jurul lui,
+  deci nu mai are unde inventa o baghetă;
+- modelul e lăsat mai liber față de ghid (0.7 în loc de 1.0), ca să aibă loc să adauge mâna care ține peria.
+
+**Rezultat:** urmează.

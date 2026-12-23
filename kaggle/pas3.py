@@ -97,6 +97,30 @@ def depth_video(frames: list[np.ndarray]) -> list[Image.Image]:
     return images
 
 
+def vace_inputs(pack: dict, depth: list[Image.Image], keep_product: bool) -> tuple[list, list]:
+    """Videoul de control și masca pentru VACE. VACE împarte fiecare cadru în două: unde masca e neagră, pixelii
+    se păstrează; unde e albă, modelul generează după semnalul de acolo (aici: adâncimea).
+
+    keep_product=True: pe zona produsului punem pixelii reali din ghid, cu mască neagră, iar în rest adâncimea, cu
+    mască albă. Modelul pictează doar scena din jurul produsului și nu mai are loc să-l reinventeze. La prima
+    rulare, cu totul generat, perii dintre elemente deveniseră o baghetă de lemn, mai lată decât peria, și se
+    vedea o dungă pe lângă produsul pus înapoi.
+    keep_product=False: tot cadrul e generat după adâncime (varianta primei rulări)."""
+    video, masks = [], []
+    for g, m, d in zip(pack["guide"], pack["mask"], depth):
+        if not keep_product:
+            video.append(d)
+            masks.append(Image.new("L", (GEN_W, GEN_H), 255))
+            continue
+        # Masca strânsă cu 1 px: marginea din ghid amestecă produsul cu fundalul schiței, pe care nu-l păstrăm.
+        keep = Image.fromarray(m).resize((GEN_W, GEN_H), Image.BILINEAR).point(lambda v: 255 if v > 127 else 0)
+        keep = keep.filter(ImageFilter.MinFilter(3))
+        real = Image.fromarray(g).resize((GEN_W, GEN_H), Image.LANCZOS)
+        video.append(Image.composite(real, d, keep))
+        masks.append(Image.eval(keep, lambda v: 255 - v))  # negru = păstrează produsul, alb = generează
+    return video, masks
+
+
 def reference_image(product: Image.Image) -> Image.Image:
     """Produsul decupat, centrat pe alb, la rezoluția de generare."""
     canvas = Image.new("RGB", (GEN_W, GEN_H), (255, 255, 255))
@@ -124,8 +148,8 @@ def encode_prompt(prompt: str):
     return embeds
 
 
-def generate(pack: dict, control: list[Image.Image], embeds, *, dtype, steps: int, seed: int,
-             conditioning: float) -> list[np.ndarray]:
+def generate(pack: dict, control: list[Image.Image], masks: list[Image.Image], embeds, *, dtype, steps: int,
+             seed: int, conditioning: float) -> list[np.ndarray]:
     import torch
     from diffusers import AutoencoderKLWan, WanVACEPipeline
     from diffusers.schedulers.scheduling_unipc_multistep import UniPCMultistepScheduler
@@ -143,7 +167,7 @@ def generate(pack: dict, control: list[Image.Image], embeds, *, dtype, steps: in
     try:
         frames = pipe(
             video=control,
-            mask=[Image.new("L", (GEN_W, GEN_H), 255)] * n,  # alb = generează totul, după adâncime
+            mask=masks,
             reference_images=[reference_image(pack["product"])],
             conditioning_scale=conditioning,
             prompt_embeds=prompt_embeds.to("cuda", dtype),
@@ -161,7 +185,8 @@ def generate(pack: dict, control: list[Image.Image], embeds, *, dtype, steps: in
     return frames
 
 
-def realistic(pack: dict, control: list[Image.Image], *, steps: int, seed: int, conditioning: float):
+def realistic(pack: dict, control: list[Image.Image], masks: list[Image.Image], *, steps: int, seed: int,
+              conditioning: float):
     """Pasul 3 cu plasă de siguranță: pe plăcile fără bf16 (T4, P100) încearcă fp16; dacă iese stricat (NaN sau
     imagine uniformă), reia în fp32, mai lent, dar stabil."""
     import torch
@@ -171,7 +196,7 @@ def realistic(pack: dict, control: list[Image.Image], *, steps: int, seed: int, 
     print(f"GPU: {torch.cuda.get_device_name()}")
     embeds = encode_prompt(pack["meta"]["prompt"])
     for dtype in ([torch.bfloat16] if major >= 8 else [torch.float16, torch.float32]):
-        frames = generate(pack, control, embeds, dtype=dtype, steps=steps, seed=seed, conditioning=conditioning)
+        frames = generate(pack, control, masks, embeds, dtype=dtype, steps=steps, seed=seed, conditioning=conditioning)
         if np.isfinite(frames).all() and frames.std() > 0.02:
             return [(np.clip(f, 0, 1) * 255).astype(np.uint8) for f in frames]
         print(f"rezultatul în {dtype} e stricat (NaN sau imagine uniformă); reiau")
@@ -253,23 +278,32 @@ def finish(pack: dict, generated: list[np.ndarray], out: Path) -> dict:
 
 # ---------- tot lanțul ----------
 
-def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 1.0,
-        proba: bool = False) -> dict:
+def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 0.7,
+        keep_product: bool = True, proba: bool = False) -> dict:
     folder = find_package(input_root)
     pack = load_package(folder)
-    print(f"pachet: {folder} · scena „{pack['meta'].get('scene')}” · {len(pack['guide'])} cadre")
+    print(f"pachet: {folder} · scena „{pack['meta'].get('scene')}” · {len(pack['guide'])} cadre · "
+          f"control {conditioning} · produs păstrat: {'da' if keep_product else 'nu'}")
+    out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     if proba:
-        # Fără modele: „generarea” e ghidul micșorat, cu culorile alterate. Verifică doar restul lanțului.
+        # Fără modele: adâncimea e luminozitatea ghidului, iar „generarea” e ghidul micșorat, cu culorile alterate.
+        # Verifică restul lanțului: intrările pentru VACE, compoziția, rapoartele.
+        depth = [Image.fromarray(f).convert("L").convert("RGB").resize((GEN_W, GEN_H)) for f in pack["guide"]]
+        control, masks = vace_inputs(pack, depth, keep_product)
         generated = [np.ascontiguousarray(np.asarray(
             Image.fromarray(f).resize((GEN_W, GEN_H)).filter(ImageFilter.GaussianBlur(2)))[..., ::-1])
             for f in pack["guide"]]
     else:
-        control = depth_video(pack["guide"])
-        out.mkdir(parents=True, exist_ok=True)
-        control[0].save(out / "adancime-0.png")
-        generated = realistic(pack, control, steps=steps, seed=seed, conditioning=conditioning)
+        depth = depth_video(pack["guide"])
+        control, masks = vace_inputs(pack, depth, keep_product)
+        depth[0].save(out / "adancime-0.png")
+    control[len(control) // 2].save(out / "control-mijloc.png")
+    masks[len(masks) // 2].save(out / "masca-control-mijloc.png")
+    if not proba:
+        generated = realistic(pack, control, masks, steps=steps, seed=seed, conditioning=conditioning)
     summary = finish(pack, generated, out)
+    summary["setari"] = {"pasi": steps, "seed": seed, "control": conditioning, "produs_pastrat": keep_product}
     summary["durata_min"] = round((time.time() - t0) / 60, 1)
     (out / "raport.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k != "pe_cadru"}, ensure_ascii=False, indent=2))
@@ -284,7 +318,9 @@ if __name__ == "__main__":
     parser.add_argument("--iesire", type=Path, default=Path("rezultat"))
     parser.add_argument("--pasi", type=int, default=25)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--control", type=float, default=1.0, help="cât de strict urmează ghidul (0.5–1.0)")
+    parser.add_argument("--control", type=float, default=0.7, help="cât de strict urmează ghidul (0.5–1.0)")
+    parser.add_argument("--genereaza-tot", action="store_true",
+                        help="nu fixa produsul la generare (varianta primei rulări)")
     parser.add_argument("--proba", action="store_true", help="fără modele, doar pe procesor")
     a = parser.parse_args()
     root = a.intrare
@@ -292,4 +328,5 @@ if __name__ == "__main__":
         with zipfile.ZipFile(root) as z:
             z.extractall(a.iesire.parent / "pachet")
         root = a.iesire.parent / "pachet"
-    run(root, a.iesire, steps=a.pasi, seed=a.seed, conditioning=a.control, proba=a.proba)
+    run(root, a.iesire, steps=a.pasi, seed=a.seed, conditioning=a.control, keep_product=not a.genereaza_tot,
+        proba=a.proba)

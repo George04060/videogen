@@ -31,7 +31,7 @@ Fără buton: încarci direct poze și/sau clipuri cu produsul și completezi nu
 | [bookmarklet/](bookmarklet/) | butonul „Fă reclamă”: citește produsul (date structurate, galerie, descriere) din pagina deschisă în browser |
 | [kaggle/](kaggle/) | pașii 3–4 ai mișcării, pe GPU-ul gratuit din Kaggle: ghidul devine video realist (Wan 2.1 VACE 1.3B), apoi produsul real e pus înapoi peste fiecare cadru |
 | [app/](app/) | aceeași logică pe server (Python, FastAPI, FFmpeg): drumul spre producție, unde intră GPU-ul pentru voce, LLM și cadre generative |
-| [docs/](docs/) | arhitectura, deciziile și limitele |
+| [docs/](docs/) | arhitectura, deciziile și limitele; [jurnalul](docs/jurnal.md) cu etapele parcurse |
 
 ## De ce rulează în browser
 
