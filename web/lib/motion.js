@@ -242,12 +242,14 @@ function radiatorScene(cut, W, H) {
   const handLayer = canvas(W, H);
   const hctx = handLayer.getContext('2d');
 
-  // Mișcarea: peria coboară în spațiul dintre elemente (0–1,6 s), apoi freacă în sus și în jos; mânerul se
-  // leagănă puțin, iar partea din afară se curbează ca o perie flexibilă.
+  // Mișcarea: peria e deja băgată pe jumătate între elemente și intră până jos (0–0,8 s), apoi freacă în sus și
+  // în jos; mânerul se leagănă puțin, iar partea din afară se curbează ca o perie flexibilă. Mâna se vede din
+  // primul cadru: din el se face fotografia de pornire a modelului video (rularea a șasea).
   const depthAt = (t) => {
-    const enter = 1.6;
+    const enter = 0.8;
     const full = 0.85 * radH;
-    if (t < enter) return -0.05 * H + (full + 0.05 * H) * ease(t / enter);
+    const start = full - 0.25 * radH;
+    if (t < enter) return start + (full - start) * ease(t / enter);
     return full - 0.16 * radH * (0.5 - 0.5 * Math.cos((TAU * (t - enter)) / 1.15));
   };
   // Cât de tare se curbează partea din afară (unghiul total, în radiani; semnul = spre stânga sau spre dreapta).
@@ -273,7 +275,7 @@ function radiatorScene(cut, W, H) {
 
   const dust = random(7);
   const particles = Array.from({ length: 70 }, (_, k) => ({
-    born: 1.7 + k * 0.045,
+    born: 0.9 + k * 0.055,
     dx: (dust() - 0.5) * gap * 1.6,
     drift: (dust() - 0.5) * 0.04 * W,
     size: (0.6 + dust() * 1.8) * 0.0035 * W,
@@ -375,6 +377,10 @@ function radiatorScene(cut, W, H) {
       + 'steady camera slowly pushing in. The brush keeps exactly its shape, length and colors.',
     negative: 'fence, picket fence, wooden planks, boards, outdoors, garden, overexposed, second brush, extra brush '
       + 'head, hairbrush, broom, bristles in the hand, object in the hand, dark grey wall, gloomy',
+    // Pentru fotografia primului cadru (modelul de imagini citește doar ~75 de cuvinte-token, deci text scurt).
+    photoPrompt: 'close-up of a real human hand with natural skin gripping the thin wooden handle of a long black '
+      + 'radiator brush, pushed into the gap between the sections of a white cast-iron column radiator, warm white '
+      + 'painted wall, light oak floor, soft window daylight',
   };
 }
 
@@ -465,6 +471,8 @@ function studioScene(cut, W, H) {
     prompt: 'Photorealistic vertical product video in a minimal photo studio with a soft seamless backdrop. The '
       + 'product floats gently and turns slightly, soft key light, subtle reflection on the floor, slow camera '
       + 'push-in. The product keeps exactly its shape, proportions, colors and details.',
+    photoPrompt: 'product photo in a minimal photo studio, soft seamless light grey backdrop, soft key light, '
+      + 'subtle reflection on the floor',
   };
 }
 
@@ -493,6 +501,7 @@ export function motionAssets(cut, product) {
       title: sample.title,
       prompt: sample.prompt,
       negative: sample.negative || '',
+      photoPrompt: sample.photoPrompt || '',
       duration: sample.duration,
       packshot: false,
       scene(W, H) {

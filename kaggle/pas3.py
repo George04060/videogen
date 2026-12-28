@@ -3,9 +3,12 @@
 Intrarea e pachetul descărcat din pagina VideoGen (ZIP sau dezarhivat): ghid.mp4 (produsul real mișcat de cod),
 masca.mp4 (unde e produsul, cadru cu cadru), produs.png, prompt.json.
 
-3. Realism: Wan 2.1 VACE 1.3B (Apache 2.0), video-to-video. Din ghid se calculează adâncimea fiecărui cadru
-   (Depth Anything V2 Small, Apache 2.0); modelul generează o scenă realistă care respectă forma și mișcarea din
-   ghid. Produsul decupat e dat și ca imagine de referință.
+3a. Fotografia de pornire: un model de imagini (RealVisXL V5, OpenRAIL++, cu ControlNet de adâncime) pictează în
+   jurul produsului real, pe forma primului cadru din ghid, o scenă care arată ca o fotografie. Modelul video mic
+   copiază stilul a ce primește: pornit doar din ghidul desenat, la a cincea rulare totul a ieșit desen animat.
+3b. Realism în mișcare: Wan 2.1 VACE 1.3B (Apache 2.0), video-to-video. Din ghid se calculează adâncimea fiecărui
+   cadru (Depth Anything V2 Small, Apache 2.0); modelul pornește de la fotografie (primul cadru, păstrat, și imagine
+   de referință) și o continuă pe forma și mișcarea din ghid.
 4. Fidelitate: peste fiecare cadru generat se pune înapoi produsul real (pixelii din ghid, adică din poză), exact
    unde spune masca. Se măsoară și cât a deviat modelul pe zona produsului: e dovada că fără pasul 4 produsul
    s-ar fi schimbat.
@@ -27,6 +30,10 @@ from PIL import Image, ImageFilter
 
 MODEL_ID = "Wan-AI/Wan2.1-VACE-1.3B-diffusers"
 DEPTH_ID = "depth-anything/Depth-Anything-V2-Small-hf"
+PHOTO_ID = "SG161222/RealVisXL_V5.0"  # SDXL antrenat pe fotografii (OpenRAIL++, permite folosire comercială)
+PHOTO_DEPTH_ID = "diffusers/controlnet-depth-sdxl-1.0"
+PHOTO_VAE_ID = "madebyollin/sdxl-vae-fp16-fix"  # VAE-ul original SDXL dă NaN în fp16 (MIT)
+PHOTO_W, PHOTO_H = 768, 1344  # 9:16 la ~1 MP, rezoluția la care e antrenat SDXL
 GEN_W, GEN_H = 480, 848  # 9:16, multipli de 16, aproape de rezoluția nativă a modelului 1.3B (480p)
 FPS = 16
 # Nivelurile din masca.mp4: alb = produs (rămâne cel real), gri = partea pe care o apucă mâna (modelul are voie
@@ -37,6 +44,9 @@ FIXED = 200
 NEGATIVE = ("blurry, low quality, jpeg artifacts, overexposed, static, still picture, text, subtitles, watermark, "
             "logo, deformed, disfigured, melting, morphing object, changed shape, extra objects, duplicated object, "
             "extra fingers, fused fingers, poorly drawn hands, messy background, flicker")
+# Pentru fotografie: tot ce ține de desen. Scurt, ca promptul (encoderul de text SDXL citește ~75 de token-uri).
+PHOTO_NEGATIVE = ("cartoon, illustration, drawing, painting, anime, vector art, flat colors, 3d render, cgi, "
+                  "plastic, toy, deformed hand, extra fingers, fused fingers, blurry, lowres, text, watermark")
 
 
 # ---------- pachetul ----------
@@ -127,7 +137,62 @@ def has_hand(frame: np.ndarray, zone: np.ndarray) -> bool:
     return skin[zone].mean() > 0.25
 
 
-def vace_inputs(pack: dict, depth: list[Image.Image], keep_product: bool) -> tuple[list, list]:
+def keep_mask(mask: np.ndarray, size: tuple[int, int]) -> Image.Image:
+    """Unde e produsul real (alb), la rezoluția cerută, strâns pe margini."""
+    keep = Image.fromarray(mask).resize(size, Image.BILINEAR).point(lambda v: 255 if v > FIXED else 0)
+    return shrink_edges(keep)
+
+
+def photo_prompt(meta: dict) -> str:
+    """Textul pentru fotografie: cel scurt din pachet sau, la pachetele mai vechi, prima frază a promptului video."""
+    text = meta.get("photo_prompt") or meta["prompt"].split(". ")[0]
+    return f"RAW photo, {text}, 35mm lens, natural light, sharp focus, realistic textures"
+
+
+def photo_frame(pack: dict, depth0: Image.Image, *, steps: int, seed: int, conditioning: float) -> Image.Image:
+    """Pasul 3a: primul cadru ca fotografie. Produsul rămâne cel din poză (mască neagră), restul e pictat din nou de
+    tot (strength 1.0, deci culorile plate din ghid nu contează), pe forma dată de adâncimea primului cadru.
+    Rezultatul e la rezoluția ghidului, cu produsul real pus înapoi peste el."""
+    import torch
+    from diffusers import AutoencoderKL, ControlNetModel, StableDiffusionXLControlNetInpaintPipeline
+
+    guide0 = Image.fromarray(pack["guide"][0])
+    size = guide0.size
+    keep = keep_mask(pack["mask"][0], (PHOTO_W, PHOTO_H))
+    t0 = time.time()
+    dtype = torch.float16  # T4 nu are bf16; cu VAE-ul reparat, fp16 e stabil la SDXL
+    controlnet = ControlNetModel.from_pretrained(PHOTO_DEPTH_ID, torch_dtype=dtype, variant="fp16")
+    vae = AutoencoderKL.from_pretrained(PHOTO_VAE_ID, torch_dtype=dtype)
+    pipe = StableDiffusionXLControlNetInpaintPipeline.from_pretrained(
+        PHOTO_ID, controlnet=controlnet, vae=vae, torch_dtype=dtype, variant="fp16").to("cuda")
+    try:
+        image = pipe(
+            prompt=photo_prompt(pack["meta"]),
+            negative_prompt=PHOTO_NEGATIVE,
+            image=guide0.resize((PHOTO_W, PHOTO_H), Image.LANCZOS),
+            mask_image=Image.eval(keep, lambda v: 255 - v),  # alb = pictează, negru = produsul rămâne
+            control_image=depth0.resize((PHOTO_W, PHOTO_H), Image.BICUBIC),
+            controlnet_conditioning_scale=conditioning,
+            strength=1.0,
+            height=PHOTO_H, width=PHOTO_W,
+            num_inference_steps=steps, guidance_scale=6.0,
+            generator=torch.Generator().manual_seed(seed),
+        ).images[0]
+    finally:
+        del pipe, controlnet, vae
+        gc.collect()
+        torch.cuda.empty_cache()
+    print(f"fotografia primului cadru, gata în {time.time() - t0:.0f} s")
+    return put_product_back(image.convert("RGB").resize(size, Image.LANCZOS), guide0, pack["mask"][0])
+
+
+def put_product_back(image: Image.Image, guide: Image.Image, mask: np.ndarray) -> Image.Image:
+    alpha = keep_mask(mask, image.size).filter(ImageFilter.GaussianBlur(1.0))
+    return Image.composite(guide.resize(image.size, Image.LANCZOS), image, alpha)
+
+
+def vace_inputs(pack: dict, depth: list[Image.Image], keep_product: bool,
+                first: Image.Image | None = None) -> tuple[list, list]:
     """Videoul de control și masca pentru VACE. VACE împarte fiecare cadru în două: unde masca e neagră, pixelii
     se păstrează; unde e albă, modelul generează după semnalul de acolo (aici: adâncimea).
 
@@ -136,25 +201,33 @@ def vace_inputs(pack: dict, depth: list[Image.Image], keep_product: bool) -> tup
     rulare, cu totul generat, perii dintre elemente deveniseră o baghetă de lemn, mai lată decât peria, și se
     vedea o dungă pe lângă produsul pus înapoi. Zona gri din masca pachetului (capătul mânerului, unde îl apucă
     mâna) rămâne de generat: la a doua rulare, mânerul real pus peste mâna generată acoperea degetele.
-    keep_product=False: tot cadrul e generat după adâncime (varianta primei rulări)."""
+    keep_product=False: tot cadrul e generat după adâncime (varianta primei rulări).
+    first: fotografia de pornire (pasul 3a). Primul cadru e ea, păstrat întreg (mască neagră); modelul continuă
+    de acolo, în stilul ei, în loc să pornească doar de la adâncimea unui desen."""
     video, masks = [], []
-    for g, m, d in zip(pack["guide"], pack["mask"], depth):
+    for i, (g, m, d) in enumerate(zip(pack["guide"], pack["mask"], depth)):
+        if i == 0 and first is not None:
+            video.append(first.resize((GEN_W, GEN_H), Image.LANCZOS))
+            masks.append(Image.new("L", (GEN_W, GEN_H), 0))
+            continue
         if not keep_product:
             video.append(d)
             masks.append(Image.new("L", (GEN_W, GEN_H), 255))
             continue
-        keep = Image.fromarray(m).resize((GEN_W, GEN_H), Image.BILINEAR).point(lambda v: 255 if v > FIXED else 0)
-        keep = shrink_edges(keep)
+        keep = keep_mask(m, (GEN_W, GEN_H))
         real = Image.fromarray(g).resize((GEN_W, GEN_H), Image.LANCZOS)
         video.append(Image.composite(real, d, keep))
         masks.append(Image.eval(keep, lambda v: 255 - v))  # negru = păstrează produsul, alb = generează
     return video, masks
 
 
-def reference_image(product: Image.Image) -> Image.Image:
-    """Produsul decupat, centrat pe alb, la rezoluția de generare. La a treia rulare, cu mâna cerută doar prin
-    text, modelul a desenat produsul a doua oară, în mână; la a patra, fără imagine, mâna n-a mai apărut deloc. Cu
-    mâna desenată în ghid, imaginea revine, implicit."""
+def reference_image(pack: dict) -> Image.Image:
+    """Imaginea de referință pentru VACE. Cu fotografia de pornire: ea (scena întreagă, deci stilul de fotografie).
+    Altfel, produsul decupat, centrat pe alb: la a treia rulare, cu mâna cerută doar prin text, modelul a desenat
+    atunci produsul a doua oară, în mână; la a patra, fără nicio imagine, mâna n-a mai apărut deloc."""
+    if pack.get("photo") is not None:
+        return pack["photo"].resize((GEN_W, GEN_H), Image.LANCZOS)
+    product = pack["product"]
     canvas = Image.new("RGB", (GEN_W, GEN_H), (255, 255, 255))
     scale = min(GEN_W * 0.9 / product.width, GEN_H * 0.9 / product.height)
     item = product.resize((max(1, round(product.width * scale)), max(1, round(product.height * scale))), Image.LANCZOS)
@@ -205,7 +278,7 @@ def generate(pack: dict, control: list[Image.Image], masks: list[Image.Image], e
         frames = pipe(
             video=control,
             mask=masks,
-            reference_images=[reference_image(pack["product"])] if pack.get("use_reference") else None,
+            reference_images=[reference_image(pack)] if pack.get("use_reference") else None,
             conditioning_scale=conditioning,
             prompt_embeds=prompt_embeds.to("cuda", dtype),
             negative_prompt_embeds=negative_embeds.to("cuda", dtype),
@@ -326,35 +399,43 @@ def finish(pack: dict, generated: list[np.ndarray], out: Path) -> dict:
 
 # ---------- tot lanțul ----------
 
-def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 0.8,
-        keep_product: bool = True, reference: bool = True, proba: bool = False) -> dict:
+def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 0.7,
+        keep_product: bool = True, reference: bool = True, photo: bool = True, photo_conditioning: float = 0.7,
+        proba: bool = False) -> dict:
     folder = find_package(input_root)
     pack = load_package(folder)
     pack["use_reference"] = reference
     print(f"pachet: {folder} · scena „{pack['meta'].get('scene')}” · {len(pack['guide'])} cadre · "
           f"control {conditioning} · produs păstrat: {'da' if keep_product else 'nu'} · "
-          f"imagine de referință: {'da' if reference else 'nu'}")
+          f"imagine de referință: {'da' if reference else 'nu'} · fotografie de pornire: {'da' if photo else 'nu'}")
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     if proba:
-        # Fără modele: adâncimea e luminozitatea ghidului, iar „generarea” e ghidul micșorat, cu culorile alterate.
-        # Verifică restul lanțului: intrările pentru VACE, compoziția, rapoartele.
+        # Fără modele: adâncimea e luminozitatea ghidului, „fotografia” e primul cadru estompat, iar „generarea” e
+        # ghidul micșorat, cu culorile alterate. Verifică restul lanțului: intrările, compoziția, rapoartele.
         depth = [Image.fromarray(f).convert("L").convert("RGB").resize((GEN_W, GEN_H)) for f in pack["guide"]]
-        control, masks = vace_inputs(pack, depth, keep_product)
+        if photo:
+            guide0 = Image.fromarray(pack["guide"][0])
+            pack["photo"] = put_product_back(guide0.filter(ImageFilter.GaussianBlur(6)), guide0, pack["mask"][0])
         generated = [np.ascontiguousarray(np.asarray(
             Image.fromarray(f).resize((GEN_W, GEN_H)).filter(ImageFilter.GaussianBlur(2)))[..., ::-1])
             for f in pack["guide"]]
     else:
         depth = depth_video(pack["guide"])
-        control, masks = vace_inputs(pack, depth, keep_product)
         depth[0].save(out / "adancime-0.png")
+        if photo:
+            pack["photo"] = photo_frame(pack, depth[0], steps=30, seed=seed, conditioning=photo_conditioning)
+    if pack.get("photo") is not None:
+        pack["photo"].save(out / "poza-1.png")
+    control, masks = vace_inputs(pack, depth, keep_product, first=pack.get("photo"))
     control[len(control) // 2].save(out / "control-mijloc.png")
     masks[len(masks) // 2].save(out / "masca-control-mijloc.png")
     if not proba:
         generated = realistic(pack, control, masks, steps=steps, seed=seed, conditioning=conditioning)
     summary = finish(pack, generated, out)
     summary["setari"] = {"pasi": steps, "seed": seed, "control": conditioning, "produs_pastrat": keep_product,
-                         "imagine_referinta": reference}
+                         "imagine_referinta": "fotografia" if reference and photo else reference,
+                         "fotografie_de_pornire": photo, "control_fotografie": photo_conditioning if photo else None}
     summary["durata_min"] = round((time.time() - t0) / 60, 1)
     (out / "raport.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k != "pe_cadru"}, ensure_ascii=False, indent=2))
@@ -369,7 +450,11 @@ if __name__ == "__main__":
     parser.add_argument("--iesire", type=Path, default=Path("rezultat"))
     parser.add_argument("--pasi", type=int, default=25)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--control", type=float, default=0.8, help="cât de strict urmează ghidul (0.5–1.0)")
+    parser.add_argument("--control", type=float, default=0.7, help="cât de strict urmează ghidul (0.5–1.0)")
+    parser.add_argument("--fara-fotografie", action="store_true",
+                        help="nu face fotografia de pornire (varianta rulărilor 1–5, doar din ghidul desenat)")
+    parser.add_argument("--control-fotografie", type=float, default=0.7,
+                        help="cât de strict urmează fotografia forma din ghid (0.4–0.9)")
     parser.add_argument("--genereaza-tot", action="store_true",
                         help="nu fixa produsul la generare (varianta primei rulări)")
     parser.add_argument("--fara-referinta", action="store_true", help="nu-i da modelului poza produsului decupat")
@@ -381,4 +466,5 @@ if __name__ == "__main__":
             z.extractall(a.iesire.parent / "pachet")
         root = a.iesire.parent / "pachet"
     run(root, a.iesire, steps=a.pasi, seed=a.seed, conditioning=a.control, keep_product=not a.genereaza_tot,
-        reference=not a.fara_referinta, proba=a.proba)
+        reference=not a.fara_referinta, photo=not a.fara_fotografie, photo_conditioning=a.control_fotografie,
+        proba=a.proba)

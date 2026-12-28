@@ -213,6 +213,7 @@ async function showMotion(asset, cut, product) {
     ...GUIDE,
     prompt: asset.prompt,
     negative_prompt: [NEGATIVE_PROMPT, asset.negative].filter(Boolean).join(', '),
+    photo_prompt: asset.photoPrompt || null,
     mask_levels: { product: 255, grip: MASK_GRIP, background: 0 },
     cutout_source: cut.source,
     cutout_method: cut.method,

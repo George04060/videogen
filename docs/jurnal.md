@@ -170,7 +170,7 @@ subțire de lemn, nimic altceva în mână”).
 produsul se poate schimba, deci trebuie o plasă de siguranță. Mâna trebuie dată modelului ca formă, la fel ca
 pe calorifer.
 
-## Etapa 13: a cincea rulare, mâna desenată în ghid (28.12.2026, în curs)
+## Etapa 13: a cincea rulare, mâna desenată în ghid (28.12.2026)
 
 **Schimbat, pe baza rulărilor 2–4:**
 - **mâna e desenată de noi în ghid,** ca o schiță: un pumn care strânge mânerul, cu degetele peste el și antebrațul
@@ -183,5 +183,38 @@ pe calorifer.
 - **plasă de siguranță:** dacă o scenă lasă totuși modelului o bucată de produs și el nu desenează acolo o mână,
   bucata e pusă înapoi din poza reală. Un căpăcel inventat, ca la rularea a patra, n-ar mai ajunge în clip.
 
-**Rezultat:** urmează.
+**Ce a mers:**
+- mâna apare în toate cadrele, strânge mânerul și urcă și coboară odată cu peria;
+- produsul e identic cu poza reală în fiecare cadru, iar mânerul nu mai e decolorat;
+- nu apare niciun obiect inventat.
 
+**Ce n-a mers:**
+- **totul arată ca un desen animat:** perete plat, calorifer gri-albăstrui ca o ilustrație vectorială, mână ca de
+  personaj animat. Nu seamănă deloc cu o filmare reală.
+
+**De ce:** modelul copiază stilul ghidului pe care i-l dăm. Ghidul e un desen cu forme geometrice perfecte și culori
+plate, iar modelul mic (1.3B) doar îl „netezește”: mișcarea și forma le respectă, dar aspectul de fotografie nu-l
+inventează singur. Cu cât îi dăm mai mult control (mâna desenată), cu atât rezultatul seamănă mai mult cu desenul.
+
+**Concluzie:** compoziția și mișcarea sunt rezolvate; problema rămasă e aspectul. Ca să pară filmat, modelul trebuie
+să pornească de la o imagine care deja arată ca o fotografie, nu de la un desen.
+
+## Etapa 14: a șasea rulare, întâi o fotografie, apoi mișcarea (28.12.2026, în curs)
+
+**Schimbat, pe baza rulării a cincea:**
+- **primul cadru e pictat ca fotografie** de un model de imagini open-source (RealVisXL V5, făcut pe fotografii
+  reale; licența permite folosire comercială). Desenul nostru îi dă doar așezarea: unde e caloriferul, unde e
+  mâna. Pixelii produsului nu sunt atinși, rămân cei din poză;
+- **modelul video pornește de la această fotografie**, nu de la desen: primul cadru e chiar fotografia, iar el
+  trebuie s-o continue în mișcare. Ghidul desenat îi spune doar forma și mișcarea, cu un control mai slab
+  (0.7 în loc de 0.8);
+- **peria e deja între elemente din primul cadru,** ca mâna să se vadă în fotografie de la început;
+- **fotografia se salvează separat** (`poza-1.png`), ca să se poată judeca înaintea clipului.
+
+**Ce nu s-a schimbat:** produsul tot nu e generat de AI, ci pus înapoi din poza reală în fiecare cadru. Totul
+rulează tot pe GPU-ul gratuit din Kaggle, cu cost 0.
+
+**Varianta de rezervă,** dacă mâna tot nu se ține realist în mișcare: fotografia animată doar prin mișcare de
+cameră și adâncime, plus praf și lumină. Arată mereu realist, chiar dacă e mai puțin spectaculos.
+
+**Rezultat:** urmează.
