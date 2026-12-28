@@ -7,7 +7,7 @@
 
 import { AssetError, imageAsset, videoAsset } from './lib/assets.js';
 import { cutoutProduct } from './lib/cutout.js';
-import { motionAssets } from './lib/motion.js';
+import { MASK_GRIP, motionAssets } from './lib/motion.js';
 import { GUIDE, checkSupport, loadFont, renderAd, renderGuide } from './lib/render.js';
 import { planAds } from './lib/storyboard.js';
 import { makeZip } from './lib/zip.js';
@@ -187,7 +187,8 @@ function guideReadme(asset, cut) {
     `Produsul decupat din: ${cut.source} (${cut.method})`,
     '',
     'ghid.mp4        animația ghid: produsul real (pixeli din poză), mișcat de cod; scena e o schiță',
-    'masca.mp4       masca produsului, cadru cu cadru (alb = produs)',
+    'masca.mp4       masca produsului, cadru cu cadru (alb = produs; gri = mânerul apucat de mână, pe care',
+    '                modelul are voie să-l redeseneze)',
     'cadru-0.png     primul cadru al ghidului (imaginea de start pentru modelul video)',
     'masca-0.png     masca primului cadru',
     'produs.png      produsul decupat (fundal transparent)',
@@ -205,13 +206,14 @@ async function showMotion(asset, cut, product) {
   const out = await renderGuide(asset);
   const cutoutBlob = await new Promise((r) => (asset.role === 'action' ? cut.single : cut.whole).toBlob(r, 'image/png'));
   const meta = {
-    schema: 'videogen.guide/1',
+    schema: 'videogen.guide/2',
     product: product.name || null,
     scene: asset.title,
     model: 'Wan 2.2 (Apache-2.0), video-to-video',
     ...GUIDE,
     prompt: asset.prompt,
-    negative_prompt: NEGATIVE_PROMPT,
+    negative_prompt: [NEGATIVE_PROMPT, asset.negative].filter(Boolean).join(', '),
+    mask_levels: { product: 255, grip: MASK_GRIP, background: 0 },
     cutout_source: cut.source,
     cutout_method: cut.method,
   };

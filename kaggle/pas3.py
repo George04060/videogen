@@ -29,8 +29,11 @@ MODEL_ID = "Wan-AI/Wan2.1-VACE-1.3B-diffusers"
 DEPTH_ID = "depth-anything/Depth-Anything-V2-Small-hf"
 GEN_W, GEN_H = 480, 848  # 9:16, multipli de 16, aproape de rezoluția nativă a modelului 1.3B (480p)
 FPS = 16
+# Nivelurile din masca.mp4: alb = produs (rămâne cel real), gri = partea pe care o apucă mâna (modelul are voie
+# s-o redeseneze, ca degetele să fie în jurul mânerului), negru = scena. Peste FIXED înseamnă „produs real”.
+FIXED = 200
 
-# Ce nu vrem să vedem; în engleză, ca promptul (Wan e antrenat pe engleză și chineză).
+# Ce nu vrem să vedem, pentru orice scenă (pachetul adaugă ce e specific scenei); în engleză, ca promptul (Wan e antrenat pe engleză și chineză).
 NEGATIVE = ("blurry, low quality, jpeg artifacts, overexposed, static, still picture, text, subtitles, watermark, "
             "logo, deformed, disfigured, melting, morphing object, changed shape, extra objects, duplicated object, "
             "extra fingers, fused fingers, poorly drawn hands, messy background, flicker")
@@ -104,7 +107,8 @@ def vace_inputs(pack: dict, depth: list[Image.Image], keep_product: bool) -> tup
     keep_product=True: pe zona produsului punem pixelii reali din ghid, cu mască neagră, iar în rest adâncimea, cu
     mască albă. Modelul pictează doar scena din jurul produsului și nu mai are loc să-l reinventeze. La prima
     rulare, cu totul generat, perii dintre elemente deveniseră o baghetă de lemn, mai lată decât peria, și se
-    vedea o dungă pe lângă produsul pus înapoi.
+    vedea o dungă pe lângă produsul pus înapoi. Zona gri din masca pachetului (capătul mânerului, unde îl apucă
+    mâna) rămâne de generat: la a doua rulare, mânerul real pus peste mâna generată acoperea degetele.
     keep_product=False: tot cadrul e generat după adâncime (varianta primei rulări)."""
     video, masks = [], []
     for g, m, d in zip(pack["guide"], pack["mask"], depth):
@@ -113,7 +117,7 @@ def vace_inputs(pack: dict, depth: list[Image.Image], keep_product: bool) -> tup
             masks.append(Image.new("L", (GEN_W, GEN_H), 255))
             continue
         # Masca strânsă cu 1 px: marginea din ghid amestecă produsul cu fundalul schiței, pe care nu-l păstrăm.
-        keep = Image.fromarray(m).resize((GEN_W, GEN_H), Image.BILINEAR).point(lambda v: 255 if v > 127 else 0)
+        keep = Image.fromarray(m).resize((GEN_W, GEN_H), Image.BILINEAR).point(lambda v: 255 if v > FIXED else 0)
         keep = keep.filter(ImageFilter.MinFilter(3))
         real = Image.fromarray(g).resize((GEN_W, GEN_H), Image.LANCZOS)
         video.append(Image.composite(real, d, keep))
@@ -130,7 +134,12 @@ def reference_image(product: Image.Image) -> Image.Image:
     return canvas
 
 
-def encode_prompt(prompt: str):
+def negative_prompt(meta: dict) -> str:
+    extra = meta.get("negative_prompt") or ""
+    return f"{NEGATIVE}, {extra}" if extra else NEGATIVE
+
+
+def encode_prompt(prompt: str, negative: str):
     """Textul: encoderul UMT5 (11 GB) rulează o singură dată, pe procesor, în bf16. În fp16 poate da valori infinite,
     iar pe T4 n-ar încăpea lângă modelul video. După codare îl eliberăm."""
     import torch
@@ -140,7 +149,7 @@ def encode_prompt(prompt: str):
     encoder = WanVACEPipeline.from_pretrained(MODEL_ID, transformer=None, vae=None, torch_dtype=torch.bfloat16)
     with torch.no_grad():
         embeds = encoder.encode_prompt(
-            prompt=prompt, negative_prompt=NEGATIVE, do_classifier_free_guidance=True,
+            prompt=prompt, negative_prompt=negative, do_classifier_free_guidance=True,
             max_sequence_length=512, device=torch.device("cpu"), dtype=torch.bfloat16)
     del encoder
     gc.collect()
@@ -194,7 +203,7 @@ def realistic(pack: dict, control: list[Image.Image], masks: list[Image.Image], 
     assert torch.cuda.is_available(), "Pasul 3 are nevoie de GPU (în Kaggle: Settings → Accelerator → GPU T4)."
     major, _ = torch.cuda.get_device_capability()
     print(f"GPU: {torch.cuda.get_device_name()}")
-    embeds = encode_prompt(pack["meta"]["prompt"])
+    embeds = encode_prompt(pack["meta"]["prompt"], negative_prompt(pack["meta"]))
     for dtype in ([torch.bfloat16] if major >= 8 else [torch.float16, torch.float32]):
         frames = generate(pack, control, masks, embeds, dtype=dtype, steps=steps, seed=seed, conditioning=conditioning)
         if np.isfinite(frames).all() and frames.std() > 0.02:
@@ -206,8 +215,10 @@ def realistic(pack: dict, control: list[Image.Image], masks: list[Image.Image], 
 # ---------- pasul 4: produsul real înapoi + verificarea ----------
 
 def soft_mask(mask: np.ndarray) -> np.ndarray:
-    """Masca produsului, strânsă cu 1 px (marginea ghidului amestecă produsul cu schița din spate) și netezită."""
-    img = Image.fromarray(mask).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.2))
+    """Unde punem produsul real înapoi: doar zona albă (fără mânerul apucat, unde rămân degetele generate),
+    strânsă cu 1 px (marginea ghidului amestecă produsul cu schița din spate) și netezită."""
+    fixed = Image.fromarray(np.where(mask > FIXED, 255, 0).astype(np.uint8))
+    img = fixed.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.2))
     return np.asarray(img, dtype=np.float32)[..., None] / 255.0
 
 
@@ -222,7 +233,7 @@ def edges(gray: np.ndarray) -> np.ndarray:
 def product_drift(generated: np.ndarray, guide: np.ndarray, mask: np.ndarray) -> dict:
     """Cât a schimbat modelul produsul, în zona lui: culoare (diferența medie) și formă/textură (cât de diferite
     sunt contururile). 0 = identic."""
-    inside = np.asarray(Image.fromarray(mask).filter(ImageFilter.MinFilter(5))) > 127
+    inside = np.asarray(Image.fromarray(mask).filter(ImageFilter.MinFilter(5))) > FIXED
     if inside.sum() < 50:
         return {"pixeli": int(inside.sum()), "culoare": None, "contur": None}
     g = generated.astype(np.float32)
@@ -265,6 +276,7 @@ def finish(pack: dict, generated: list[np.ndarray], out: Path) -> dict:
             "contur_mediu": round(float(np.mean([d["contur"] for d in measured])), 4) if measured else None,
             "cadre_cu_deviere_mare": sum(1 for d in measured if d["contur"] > 0.35 or d["culoare"] > 0.15),
         },
+        "cadre_cu_maner_apucat": sum(1 for m in mask if ((m > 60) & (m <= FIXED)).sum() > 50),
         "pe_cadru": drift,
         "fisiere": {
             "final.mp4": "scena generată + produsul real pus înapoi (de folosit în reclamă)",
@@ -278,7 +290,7 @@ def finish(pack: dict, generated: list[np.ndarray], out: Path) -> dict:
 
 # ---------- tot lanțul ----------
 
-def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 0.7,
+def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 0.8,
         keep_product: bool = True, proba: bool = False) -> dict:
     folder = find_package(input_root)
     pack = load_package(folder)
@@ -318,7 +330,7 @@ if __name__ == "__main__":
     parser.add_argument("--iesire", type=Path, default=Path("rezultat"))
     parser.add_argument("--pasi", type=int, default=25)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--control", type=float, default=0.7, help="cât de strict urmează ghidul (0.5–1.0)")
+    parser.add_argument("--control", type=float, default=0.8, help="cât de strict urmează ghidul (0.5–1.0)")
     parser.add_argument("--genereaza-tot", action="store_true",
                         help="nu fixa produsul la generare (varianta primei rulări)")
     parser.add_argument("--proba", action="store_true", help="fără modele, doar pe procesor")

@@ -30,13 +30,13 @@ Modele: Wan 2.1 VACE 1.3B și Depth Anything V2 Small, ambele Apache 2.0. Codul 
 
 SETTINGS = """from pathlib import Path
 
-# Setări. PASI: mai mulți = mai fin, dar mai lent. CONTROL: 1.0 = urmează strict ghidul; 0.7 = lasă modelul
-# mai liber (de exemplu să adauge mâna care ține peria).
+# Setări. PASI: mai mulți = mai fin, dar mai lent. CONTROL: cât de strict urmează ghidul. 1.0 = îl copiază (fără
+# mână); 0.7 = a adăugat mâna, dar a transformat caloriferul în gard; 0.8 = încercarea de mijloc.
 # PASTREAZA_PRODUSUL: True = modelul primește produsul real ca pixeli ficși și pictează doar scena din jur;
 # False = generează tot cadrul după adâncime (varianta primei rulări, în care modelul a reinventat peria).
 PASI = 25
 SEED = 42
-CONTROL = 0.7
+CONTROL = 0.8
 PASTREAZA_PRODUSUL = True
 
 raport = run(Path("/kaggle/input"), Path("/kaggle/working/rezultat"), steps=PASI, seed=SEED, conditioning=CONTROL,

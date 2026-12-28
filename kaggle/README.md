@@ -26,8 +26,8 @@ mare; codul rămâne același, se schimbă doar modelul.
 
 ## Setări (celula de dinaintea ultimei)
 
-- `CONTROL` (implicit 0.7): cât de strict urmează modelul ghidul. 1.0 copiază ghidul și nu adaugă nimic; mai jos
-  lasă loc, de exemplu, mâinii care ține peria.
+- `CONTROL` (implicit 0.8): cât de strict urmează modelul ghidul. 1.0 copiază ghidul și nu adaugă nimic; 0.7 a
+  adăugat mâna care ține peria, dar a transformat caloriferul în gard; 0.8 e încercarea de mijloc.
 - `PASTREAZA_PRODUSUL` (implicit True): produsul real e dat modelului ca pixeli ficși. Cu False, modelul generează
   tot cadrul; la prima rulare a transformat astfel perii dintre elemente într-o baghetă de lemn.
 - `PASI`, `SEED`: finețea și varianta generării.

@@ -34,40 +34,53 @@ function random(seed) {
 // felie pe curbă, rotită după tangentă. Așa un obiect flexibil (peria) se îndoaie fără ca pixelii lui să fie
 // inventați. pathAt(u) dă { x, y, angle } la distanța u (în pixeli de scenă) de la capătul din stânga.
 // Feliile se suprapun cu ~1,5 pixeli de scenă, altfel marginile lor netezite lasă dungi fine prin produs.
-function drawAlongPath(ctx, cut, scale, pathAt) {
+// upTo (în pixeli din decupaj) desenează doar primele felii, de la capătul din stânga.
+function drawAlongPath(ctx, cut, scale, pathAt, upTo = cut.width) {
   const step = Math.max(1, Math.round(1.5 / scale));
   const overlap = Math.ceil(1.5 / scale);
   const h = cut.height;
-  for (let sx = 0; sx < cut.width; sx += step) {
+  for (let sx = 0; sx < upTo; sx += step) {
     const { x, y, angle } = pathAt((sx + step / 2) * scale);
     const c = Math.cos(angle) * scale;
     const s = Math.sin(angle) * scale;
-    const w = Math.min(step + overlap, cut.width - sx);
+    const w = Math.min(step + overlap, upTo - sx);
     ctx.setTransform(c, s, -s, c, x, y);
     ctx.drawImage(cut, sx, 0, w, h, -step / 2, -h / 2, w, h);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-// Masca produsului: alb unde se vede produsul, negru în rest.
-function paintMask(maskCtx, layer) {
-  const { width: w, height: h } = maskCtx.canvas;
-  const tmp = canvas(w, h);
+// Masca produsului: alb unde se vede produsul, negru în rest. Gri (MASK_GRIP) = partea de produs pe care o
+// apucă mâna: modelul video are voie s-o redeseneze, ca degetele să fie în jurul mânerului, nu sub el.
+export const MASK_GRIP = 128;
+
+function silhouette(layer, color) {
+  const tmp = canvas(layer.width, layer.height);
   const t = tmp.getContext('2d');
   t.drawImage(layer, 0, 0);
   t.globalCompositeOperation = 'source-in';
-  t.fillStyle = '#fff';
-  t.fillRect(0, 0, w, h);
+  t.fillStyle = color;
+  t.fillRect(0, 0, tmp.width, tmp.height);
+  return tmp;
+}
+
+function paintMask(maskCtx, layer, grip = null) {
+  const { width: w, height: h } = maskCtx.canvas;
   maskCtx.fillStyle = '#000';
   maskCtx.fillRect(0, 0, w, h);
-  maskCtx.drawImage(tmp, 0, 0);
+  maskCtx.drawImage(silhouette(layer, '#fff'), 0, 0);
+  if (!grip) return;
+  maskCtx.drawImage(silhouette(grip, `rgb(${MASK_GRIP}, ${MASK_GRIP}, ${MASK_GRIP})`), 0, 0);
 }
 
 // ---------- scena 1: perie lungă printre elementele unui calorifer ----------
 
 function radiatorScene(cut, W, H) {
   const duration = 81 / 16; // 5 s: lungimea standard a unui clip Wan 2.2 (81 de cadre la 16 fps)
-  const length = 0.74 * H;
+  // Peria e mai scurtă în cadru și caloriferul mai jos decât în prima variantă, ca mâna care ține mânerul să
+  // încapă întreagă deasupra (la a doua rulare pe Kaggle, mânerul ieșea din cadru și mâna se vedea pe jumătate).
+  const length = 0.6 * H;
+  const GRIP = 0.12; // capătul mânerului, unde îl apucă mâna (fracțiune din lungime)
   const scale = length / cut.width;
   const thickness = cut.height * scale;
 
@@ -80,8 +93,8 @@ function radiatorScene(cut, W, H) {
   n = Math.max(n, 2);
   const radW = n * col + (n - 1) * gap;
   const radX = (W - radW) / 2;
-  const radTop = 0.3 * H;
-  const radH = length / 1.2;
+  const radTop = 0.44 * H;
+  const radH = length / 1.35;
   const radBottom = radTop + radH;
   const floorY = Math.min(radBottom + 0.035 * H, 0.97 * H);
   const gapX = radX + (n / 2) * col + (n / 2 - 0.5) * gap;
@@ -144,12 +157,14 @@ function radiatorScene(cut, W, H) {
 
   const layer = canvas(W, H);
   const lctx = layer.getContext('2d');
+  const gripLayer = canvas(W, H);
+  const gctx = gripLayer.getContext('2d');
 
   // Mișcarea: peria coboară în spațiul dintre elemente (0–1,6 s), apoi freacă în sus și în jos; mânerul se
   // leagănă puțin, iar partea din afară se curbează ca o perie flexibilă.
   const depthAt = (t) => {
     const enter = 1.6;
-    const full = 0.78 * radH;
+    const full = 0.85 * radH;
     if (t < enter) return -0.05 * H + (full + 0.05 * H) * ease(t / enter);
     return full - 0.16 * radH * (0.5 - 0.5 * Math.cos((TAU * (t - enter)) / 1.15));
   };
@@ -211,12 +226,17 @@ function radiatorScene(cut, W, H) {
     const fy = radTop + 0.1 * H;
     const camera = (c) => c.setTransform(zoom, 0, 0, zoom, fx * (1 - zoom), fy * (1 - zoom));
 
-    lctx.setTransform(1, 0, 0, 1, 0, 0);
-    lctx.clearRect(0, 0, W, H);
-    drawAlongPath(lctx, cut, scale * zoom, (u) => {
+    const onScreen = (u) => {
       const p = pathAt(u / zoom);
       return { x: fx + (p.x - fx) * zoom, y: fy + (p.y - fy) * zoom, angle: p.angle };
-    });
+    };
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
+    lctx.clearRect(0, 0, W, H);
+    drawAlongPath(lctx, cut, scale * zoom, onScreen);
+    if (maskCtx) {
+      gctx.clearRect(0, 0, W, H);
+      drawAlongPath(gctx, cut, scale * zoom, onScreen, Math.round(GRIP * cut.width));
+    }
     lctx.globalCompositeOperation = 'destination-out';
     camera(lctx);
     lctx.drawImage(occluder, 0, 0);
@@ -250,7 +270,7 @@ function radiatorScene(cut, W, H) {
     }
     ctx.restore();
 
-    if (maskCtx) paintMask(maskCtx, layer);
+    if (maskCtx) paintMask(maskCtx, layer, gripLayer);
   }
 
   return {
@@ -258,10 +278,13 @@ function radiatorScene(cut, W, H) {
     title: 'Curățare printre elementele caloriferului',
     duration,
     draw,
-    prompt: 'Photorealistic vertical video in a bright, clean home. A hand holds the wooden handle of a long, '
-      + 'flexible black bristle brush and moves it up and down between the sections of a white column radiator; '
-      + 'grey dust falls out from under the radiator. Natural daylight, soft shadows, steady camera slowly '
-      + 'pushing in. The brush keeps exactly its shape, length and colors.',
+    // Scena descrisă precis: lăsat mai liber, modelul a făcut din schița caloriferului un gard de scânduri.
+    prompt: 'Photorealistic vertical video in a bright living room. A person\'s hand comes from the top and firmly '
+      + 'grips the end of the wooden handle of a long, flexible black bristle brush, moving it up and down in the '
+      + 'narrow gap between the sections of a white cast-iron column radiator. The radiator is mounted on a '
+      + 'painted wall, just above a light wooden floor; grey dust falls out from under it. Natural daylight from a '
+      + 'window, soft shadows, steady camera slowly pushing in. The brush keeps exactly its shape, length and colors.',
+    negative: 'fence, picket fence, wooden planks, boards, outdoors, garden, flat white background, overexposed',
   };
 }
 
@@ -379,6 +402,7 @@ export function motionAssets(cut, product) {
       name: `animație: ${sample.title.toLowerCase()}`,
       title: sample.title,
       prompt: sample.prompt,
+      negative: sample.negative || '',
       duration: sample.duration,
       packshot: false,
       scene(W, H) {

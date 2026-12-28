@@ -100,11 +100,40 @@ măsoară cât l-ar fi schimbat modelul, ca dovadă.
 **Concluzie:** dovada că „produsul nu trece prin model” e necesar, nu opțional. Fără pasul 4, clipul ar fi arătat
 un alt produs.
 
-## Etapa 10: a doua rulare, cu produsul fix (23.12.2026, în curs)
+## Etapa 10: a doua rulare, cu produsul fix (23.12.2026)
 
 **Schimbat:**
 - modelul primește produsul real ca zonă pe care nu are voie să o modifice și pictează doar scena din jurul lui,
   deci nu mai are unde inventa o baghetă;
 - modelul e lăsat mai liber față de ghid (0.7 în loc de 1.0), ca să aibă loc să adauge mâna care ține peria.
 
+**Ce a mers:**
+- **produsul a rămas el însuși chiar și în ce a generat modelul:** peria are perii ei, fără baghetă de lemn, iar
+  dunga de pe margine a dispărut;
+- **a apărut o mână care ține peria de mâner**, cu o poziție naturală și degete corecte, pe aproape tot clipul.
+  E prima oară când modelul adaugă ceva ce nu era în ghid.
+
+**Ce n-a mers:**
+- **caloriferul a devenit un gard alb** (scânduri plate cu vârf rotunjit, șipci orizontale), iar fundalul s-a
+  albit (fără perete și parchet). Lăsat mai liber, modelul a interpretat schița caloriferului altfel;
+- mânerul iese des din cadru pe sus, deci mâna se vede pe jumătate;
+- în final, mânerul real e pus peste degetele generate: se vede că mâna e „în spatele” mânerului, nu îl apucă.
+  E limita cunoscută a pasului 4.
+
+**Concluzie:** produsul fix rezolvă fidelitatea și la generare, nu doar după. Gradul de libertate al modelului e
+un compromis: mai liber înseamnă mână, dar și scenă reinterpretată.
+
+## Etapa 11: a treia rulare, mâna care apucă mânerul (28.12.2026, în curs)
+
+**Schimbat, pe baza rulării a doua:**
+- **caloriferul:** scena e descrisă mai precis („calorifer din fontă pe perete, deasupra parchetului, într-o
+  cameră”), iar modelului i se spune explicit ce să evite: gard, scânduri, exterior, fundal alb gol. Libertatea
+  față de ghid urcă la 0.8, la mijloc între „copiază schița” (1.0) și „gard” (0.7);
+- **încadrarea:** peria e mai scurtă în cadru și caloriferul mai jos, ca mânerul să nu mai iasă din imagine și mâna
+  să încapă întreagă;
+- **degetele:** capătul mânerului, unde îl apucă mâna (cam 12% din lungimea periei), e lăsat modelului, care
+  desenează acolo mâna în jurul mânerului. Restul periei rămâne 100% din poza reală. Zona aceea ar fi oricum
+  acoperită de mână în realitate.
+
 **Rezultat:** urmează.
+
