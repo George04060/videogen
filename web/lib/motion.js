@@ -50,6 +50,17 @@ function drawAlongPath(ctx, cut, scale, pathAt, upTo = cut.width) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
+// Jumătate din grosimea produsului culcat, în pixeli din decupaj, la fracțiunea at din lungime (de la stânga).
+function handleHalfWidth(cut, at) {
+  const fallback = cut.height * 0.12;
+  if (typeof cut.getContext !== 'function') return fallback;
+  const x = Math.min(cut.width - 1, Math.max(0, Math.round(at * cut.width)));
+  const column = cut.getContext('2d').getImageData(x, 0, 1, cut.height).data;
+  let count = 0;
+  for (let i = 3; i < column.length; i += 4) if (column[i] > 128) count++;
+  return count ? count / 2 : fallback;
+}
+
 // Masca produsului: alb unde se vede produsul, negru în rest. Gri (MASK_GRIP) = partea de produs pe care o
 // apucă mâna: modelul video are voie s-o redeseneze, ca degetele să fie în jurul mânerului, nu sub el.
 export const MASK_GRIP = 128;
@@ -73,6 +84,75 @@ function paintMask(maskCtx, layer, grip = null) {
   maskCtx.drawImage(silhouette(grip, `rgb(${MASK_GRIP}, ${MASK_GRIP}, ${MASK_GRIP})`), 0, 0);
 }
 
+// O mână schematică ce apucă un mâner: pumn cu patru degete peste mâner, palma în dreapta, degetul mare deasupra,
+// antebrațul spre dreapta-sus, afară din cadru. E doar o formă, umbrită cât să dea o hartă de adâncime clară;
+// modelul video o face realistă, la fel cum face din schița caloriferului un calorifer. La rulările 2–4 pe Kaggle,
+// mâna cerută doar prin text fie a apucat un obiect inventat, fie n-a apărut deloc.
+// (x, y) = mijlocul strânsorii, angle = direcția mânerului spre peri, k = pixeli pe centimetru, hw = jumătate din
+// grosimea mânerului (cm). În desenul local, mânerul e vertical, cu perii în jos.
+function drawHand(c, x, y, angle, k, hw) {
+  const r = angle - Math.PI / 2;
+  c.save();
+  c.setTransform(Math.cos(r) * k, Math.sin(r) * k, -Math.sin(r) * k, Math.cos(r) * k, x, y);
+  const skin = (x0, x1) => {
+    const g = c.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, '#c4876a');
+    g.addColorStop(0.45, '#efc3a4');
+    g.addColorStop(1, '#d39a7b');
+    return g;
+  };
+  c.strokeStyle = 'rgba(110, 62, 44, 0.55)';
+  c.lineWidth = 0.14;
+  c.lineJoin = 'round';
+
+  // antebrațul și încheietura
+  const ax = 0.35;
+  const ay = -1;
+  const n = Math.hypot(ax, ay);
+  const px = (-ay / n) * 3.2;
+  const py = (ax / n) * 3.2;
+  const wx = hw + 4.2;
+  const wy = -3.2;
+  c.fillStyle = skin(wx - 4, wx + 4);
+  c.beginPath();
+  c.moveTo(wx - px, wy - py);
+  c.lineTo(wx - px + (ax / n) * 60, wy - py + (ay / n) * 60);
+  c.lineTo(wx + px + (ax / n) * 60, wy + py + (ay / n) * 60);
+  c.lineTo(wx + px, wy + py);
+  c.closePath();
+  c.fill();
+
+  // dosul palmei, în dreapta mânerului
+  c.fillStyle = skin(hw, hw + 7.5);
+  c.beginPath();
+  c.roundRect(hw - 0.6, -4.6, 7.6, 8.8, 2.9);
+  c.fill();
+  c.stroke();
+
+  // cele patru degete, peste mâner (îl acoperă), cu vârfurile strânse în stânga
+  const fingers = [[-3.3, 2.05], [-1.2, 2.05], [0.9, 1.95], [2.85, 1.7]];
+  for (const [fy, fh] of fingers) {
+    c.fillStyle = skin(-hw - 1.9, hw + 5.5);
+    c.beginPath();
+    c.roundRect(-hw - 1.9, fy - fh / 2, hw * 2 + 7.2, fh, fh / 2);
+    c.fill();
+    c.stroke();
+  }
+
+  // degetul mare, peste degetul arătător
+  c.strokeStyle = 'rgba(110, 62, 44, 0.55)';
+  c.lineCap = 'round';
+  c.lineWidth = 2.3;
+  c.beginPath();
+  c.moveTo(hw + 5.2, -3.4);
+  c.quadraticCurveTo(hw + 2.2, -6.3, -hw - 0.6, -4.7);
+  c.stroke();
+  c.strokeStyle = '#e8b797';
+  c.lineWidth = 2.0;
+  c.stroke();
+  c.restore();
+}
+
 // ---------- scena 1: perie lungă printre elementele unui calorifer ----------
 
 function radiatorScene(cut, W, H) {
@@ -80,8 +160,10 @@ function radiatorScene(cut, W, H) {
   // Peria e mai scurtă în cadru și caloriferul mai jos decât în prima variantă, ca mâna care ține mânerul să
   // încapă întreagă deasupra (la a doua rulare pe Kaggle, mânerul ieșea din cadru și mâna se vedea pe jumătate).
   const length = 0.6 * H;
-  const GRIP = 0.12; // capătul mânerului, unde îl apucă mâna (fracțiune din lungime)
+  const cm = length / 69; // peria de calorifer are ~69 cm
+  const GRIP_AT = 0.075; // mijlocul strânsorii, ca fracțiune din lungime, de la capătul mânerului
   const scale = length / cut.width;
+  const handleHalf = handleHalfWidth(cut, GRIP_AT) * scale / cm; // jumătate din grosimea mânerului, în cm
   const thickness = cut.height * scale;
 
   // Caloriferul e construit în jurul periei: spațiul dintre elemente e mai îngust decât peria, ca marginile ei
@@ -157,8 +239,8 @@ function radiatorScene(cut, W, H) {
 
   const layer = canvas(W, H);
   const lctx = layer.getContext('2d');
-  const gripLayer = canvas(W, H);
-  const gctx = gripLayer.getContext('2d');
+  const handLayer = canvas(W, H);
+  const hctx = handLayer.getContext('2d');
 
   // Mișcarea: peria coboară în spațiul dintre elemente (0–1,6 s), apoi freacă în sus și în jos; mânerul se
   // leagănă puțin, iar partea din afară se curbează ca o perie flexibilă.
@@ -233,14 +315,17 @@ function radiatorScene(cut, W, H) {
     lctx.setTransform(1, 0, 0, 1, 0, 0);
     lctx.clearRect(0, 0, W, H);
     drawAlongPath(lctx, cut, scale * zoom, onScreen);
-    if (maskCtx) {
-      gctx.clearRect(0, 0, W, H);
-      drawAlongPath(gctx, cut, scale * zoom, onScreen, Math.round(GRIP * cut.width));
-    }
     lctx.globalCompositeOperation = 'destination-out';
     camera(lctx);
     lctx.drawImage(occluder, 0, 0);
     lctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // Mâna ține mânerul: degetele acoperă bucata apucată, deci ea iese și din masca produsului. Ce rămâne în mască
+    // e doar produsul care se vede, iar acela e pus înapoi neschimbat la pasul 4.
+    const grip = onScreen(GRIP_AT * length * zoom);
+    hctx.clearRect(0, 0, W, H);
+    drawHand(hctx, grip.x, grip.y, grip.angle, cm * zoom, handleHalf);
+    lctx.drawImage(handLayer, 0, 0);
     lctx.globalCompositeOperation = 'source-over';
 
     ctx.save();
@@ -254,6 +339,7 @@ function radiatorScene(cut, W, H) {
     ctx.shadowOffsetX = 0.012 * W;
     ctx.shadowOffsetY = 0.01 * W;
     ctx.drawImage(layer, 0, 0);
+    ctx.drawImage(handLayer, 0, 0);
     ctx.restore();
 
     // Praful care cade de sub calorifer cât timp se freacă.
@@ -270,7 +356,7 @@ function radiatorScene(cut, W, H) {
     }
     ctx.restore();
 
-    if (maskCtx) paintMask(maskCtx, layer, gripLayer);
+    if (maskCtx) paintMask(maskCtx, layer);
   }
 
   return {
@@ -279,10 +365,11 @@ function radiatorScene(cut, W, H) {
     duration,
     draw,
     // Scena descrisă precis: lăsat mai liber, modelul a făcut din schița caloriferului un gard de scânduri. Mâna
-    // e descrisă fără „peri negri”: la a treia rulare, modelul a pus în mână un al doilea cap de perie.
+    // e desenată în ghid; textul doar o confirmă, fără „peri negri” (la a treia rulare, modelul a pus în mână un al
+    // doilea cap de perie).
     prompt: 'Photorealistic vertical video in a bright living room with a light, warm white painted wall. A '
-      + 'person\'s hand comes from the top and holds only the thin end of the wooden handle between thumb and '
-      + 'fingers, with nothing else in the hand. The hand slides the long, flexible radiator brush up and down in '
+      + 'realistic human hand, with the forearm coming from the top right, firmly grips the wooden handle in its '
+      + 'fist, with nothing else in the hand. The hand slides the long, flexible radiator brush up and down in '
       + 'the narrow gap between the sections of a white cast-iron column radiator mounted on the wall, just above '
       + 'a light wooden floor; grey dust falls out from under it. Natural daylight from a window, soft shadows, '
       + 'steady camera slowly pushing in. The brush keeps exactly its shape, length and colors.',

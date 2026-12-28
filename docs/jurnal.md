@@ -149,3 +149,39 @@ un compromis: mai liber înseamnă mână, dar și scenă reinterpretată.
 
 **Concluzie:** scena e rezolvată. Rămâne mâna: zona pe care o lăsăm liberă modelului e exact locul unde inventează.
 
+## Etapa 12: a patra rulare, fără imaginea de referință (28.12.2026)
+
+**Schimbat:** modelul nu mai primește poza produsului, iar mâna e descrisă fără „peri negri” („ține doar capătul
+subțire de lemn, nimic altceva în mână”).
+
+**Ce a mers:**
+- nu mai apare niciun obiect inventat în mână;
+- peretele e acum cald, deschis la culoare, iar caloriferul rămâne realist. Cea mai frumoasă scenă de până acum.
+
+**Ce n-a mers:**
+- **mâna a dispărut cu totul:** peria se mișcă singură. Fără poza de referință, doar textul nu a fost de ajuns ca
+  modelul mic (1.3B) să deseneze o mână;
+- **capătul mânerului, lăsat liber modelului, a devenit un căpăcel portocaliu**, ca la un creion. Fără mână care
+  să-l acopere, produsul se vede schimbat exact în zona pe care i-am dat-o modelului;
+- **mânerul real, subțire, a ieșit decolorat** în clipul final: marginea măștii e strânsă cu un pixel, ca să nu
+  rămână contur din schiță, iar la o piesă atât de subțire strângerea mănâncă aproape tot mânerul.
+
+**Concluzie:** promptul singur nu controlează mâna. Orice zonă de produs lăsată liberă modelului e o zonă în care
+produsul se poate schimba, deci trebuie o plasă de siguranță. Mâna trebuie dată modelului ca formă, la fel ca
+pe calorifer.
+
+## Etapa 13: a cincea rulare, mâna desenată în ghid (28.12.2026, în curs)
+
+**Schimbat, pe baza rulărilor 2–4:**
+- **mâna e desenată de noi în ghid,** ca o schiță: un pumn care strânge mânerul, cu degetele peste el și antebrațul
+  spre colțul din dreapta-sus. Modelul primește forma mâinii prin harta de adâncime, la fel ca forma caloriferului,
+  și trebuie doar s-o facă realistă. E aceeași idee ca la randarea 3D a clientului: noi decidem forma, modelul o
+  îmbracă;
+- bucata de mâner acoperită de degete e ascunsă chiar în ghid, deci nu mai lăsăm modelului nicio parte din produs;
+- **poza de referință a produsului revine** (fără ea, la rularea a patra, mâna n-a apărut);
+- **mânerul decolorat, reparat:** piesele subțiri nu mai sunt strânse la contur;
+- **plasă de siguranță:** dacă o scenă lasă totuși modelului o bucată de produs și el nu desenează acolo o mână,
+  bucata e pusă înapoi din poza reală. Un căpăcel inventat, ca la rularea a patra, n-ar mai ajunge în clip.
+
+**Rezultat:** urmează.
+

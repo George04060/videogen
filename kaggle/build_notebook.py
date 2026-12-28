@@ -34,13 +34,14 @@ SETTINGS = """from pathlib import Path
 # mână); 0.7 = a adăugat mâna, dar a transformat caloriferul în gard; 0.8 = încercarea de mijloc.
 # PASTREAZA_PRODUSUL: True = modelul primește produsul real ca pixeli ficși și pictează doar scena din jur;
 # False = generează tot cadrul după adâncime (varianta primei rulări, în care modelul a reinventat peria).
-# REFERINTA: True = îi dăm modelului și poza produsului decupat (la a treia rulare a desenat atunci produsul a doua
-# oară, în mână); False = nu.  Promptul vine din pachet (prompt.json).
+# REFERINTA: True = îi dăm modelului și poza produsului decupat. La a treia rulare (mâna doar din text) a desenat
+# atunci produsul a doua oară, în mână; la a patra, fără ea, mâna n-a apărut. Acum mâna e desenată în ghid.
+# Promptul vine din pachet (prompt.json).
 PASI = 25
 SEED = 42
 CONTROL = 0.8
 PASTREAZA_PRODUSUL = True
-REFERINTA = False
+REFERINTA = True
 
 raport = run(Path("/kaggle/input"), Path("/kaggle/working/rezultat"), steps=PASI, seed=SEED, conditioning=CONTROL,
              keep_product=PASTREAZA_PRODUSUL, reference=REFERINTA)"""

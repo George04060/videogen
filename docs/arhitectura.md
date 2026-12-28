@@ -184,14 +184,15 @@ direct de la poza reală: **mișcarea o decide codul, iar modelul video doar o f
 | Pas | Ce face | Unde rulează | Stare |
 |---|---|---|---|
 | 1. Decupare | produsul scos din poza pe fundal uniform; se alege automat poza fără text sau cote în jur; produsul lung e culcat pe axa lui, cu capătul de lucru (partea groasă) în față | browser (`web/lib/cutout.js`) | gata |
-| 2. Animație ghid | produsul real e mișcat pe o traiectorie; un obiect flexibil e tăiat în felii și așezat pe o curbă de lungime constantă (se îndoaie, dar nu se lungește). Scena e o schiță (calorifer, studio). Ieșire: ghid + mască cadru cu cadru, 720×1280, 81 de cadre la 16 fps. În mască, alb = produs, gri = capătul mânerului, unde îl apucă mâna | browser (`web/lib/motion.js`) | gata; e folosit și direct în reclame, drept cadru „în acțiune” sigur |
-| 3. Realism | Wan VACE, video-to-video. Pe zona produsului primește pixelii reali din ghid, ca zonă fixă (mască neagră); în rest, adâncimea fiecărui cadru din ghid (Depth Anything V2 Small), ca zonă de generat. Promptul adaugă mâna, lumina, mediul. Poza produsului decupat, ca imagine de referință, e opțională și oprită implicit (vezi rularea a treia). Demo: Wan 2.1 VACE 1.3B (încape pe T4-ul gratuit din Kaggle); producție: Wan 2.2, aceeași licență Apache 2.0 | GPU (`kaggle/pas3.py`) | rulat de două ori pe Kaggle (vezi mai jos); a treia rulare pregătită |
+| 2. Animație ghid | produsul real e mișcat pe o traiectorie; un obiect flexibil e tăiat în felii și așezat pe o curbă de lungime constantă (se îndoaie, dar nu se lungește). Scena e o schiță (calorifer, studio); la calorifer, schița include și o mână care apucă mânerul. Ieșire: ghid + mască cadru cu cadru, 720×1280, 81 de cadre la 16 fps. În mască, alb = produsul care se vede (fără bucata acoperită de degete); gri = bucată de produs lăsată modelului (nefolosit acum, păstrat cu plasă de siguranță) | browser (`web/lib/motion.js`) | gata; e folosit și direct în reclame, drept cadru „în acțiune” sigur |
+| 3. Realism | Wan VACE, video-to-video. Pe zona produsului primește pixelii reali din ghid, ca zonă fixă (mască neagră); în rest, adâncimea fiecărui cadru din ghid (Depth Anything V2 Small), ca zonă de generat. Promptul adaugă mâna, lumina, mediul. Poza produsului decupat, ca imagine de referință, e opțională și oprită implicit (vezi rularea a treia). Demo: Wan 2.1 VACE 1.3B (încape pe T4-ul gratuit din Kaggle); producție: Wan 2.2, aceeași licență Apache 2.0 | GPU (`kaggle/pas3.py`) | rulat de patru ori pe Kaggle (vezi mai jos); a cincea rulare pregătită |
 | 4. Fidelitate | produsul real (pixelii din ghid) e pus înapoi peste fiecare cadru generat, exact unde spune masca; se măsoară cât a deviat modelul pe zona produsului (culoare, contururi) ca dovadă | CPU (`kaggle/pas3.py`) | scris și verificat (`--proba`) |
 
 De ce produsul e pus înapoi, în loc să sperăm că modelul îl păstrează: știm exact, pe fiecare cadru, unde e
-produsul și cum arată, pentru că noi l-am mișcat. Modelul generează doar ce e în jur. Excepția: capătul mânerului,
-marcat cu gri în mască, unde îl apucă mâna. Acolo modelul desenează mâna în jurul mânerului și nu punem produsul
-înapoi; altfel mânerul real ar acoperi degetele. Verificarea vizuală rămâne în `comparatie.mp4`.
+produsul și cum arată, pentru că noi l-am mișcat. Modelul generează doar ce e în jur. Mâna e desenată în ghid
+peste mâner, deci bucata acoperită de degete lipsește din mască și degetele generate rămân deasupra produsului.
+Dacă o scenă lasă totuși o bucată de produs modelului (zona gri), ea e pusă înapoi din poza reală ori de câte ori
+modelul n-a desenat acolo piele. Verificarea vizuală rămâne în `comparatie.mp4`.
 
 **Prima rulare pe Kaggle** (T4 gratuit, peria de calorifer, tot cadrul generat după adâncime, control 1.0): scena
 a ieșit mult mai realistă decât schița (lumină moale, plintă, parchet), cu forma caloriferului și mișcarea periei
@@ -211,6 +212,12 @@ alb, iar mânerul ieșea din cadru, deci mâna se vedea pe jumătate. În final,
 clipul. Dar modelul a pus în mână un al doilea „cap de perie” și n-a apucat mânerul real. **A patra variantă:**
 fără imaginea de referință a produsului și cu mâna descrisă fără „peri negri” („ține doar capătul subțire de lemn,
 nimic altceva în mână”), plus a doua perie, mătura și obiectul în mână la lucrurile de evitat.
+
+**A patra rulare:** fără obiect inventat și cu un perete cald, dar fără mână deloc; capătul mânerului lăsat
+liber a devenit un căpăcel portocaliu, iar mânerul real, subțire, a ieșit decolorat (strângerea conturului cu un
+pixel îl mânca). **A cincea variantă:** mâna e desenată în ghid (pumn peste mâner, antebrațul spre colțul din
+dreapta-sus), ca modelul să primească forma ei prin adâncime; poza de referință revine; piesele subțiri nu mai sunt
+strânse la contur; zona gri are plasa de siguranță de mai sus.
 
 Scena e aleasă deocamdată cu reguli (cuvinte din nume și forma produsului): peria lungă merge la calorifer, orice
 produs primește și prezentarea în studio. În producție, un VLM alege scena, iar biblioteca de scene crește pe

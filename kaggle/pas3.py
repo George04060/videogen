@@ -100,6 +100,33 @@ def depth_video(frames: list[np.ndarray]) -> list[Image.Image]:
     return images
 
 
+def shrink_edges(binary: Image.Image) -> Image.Image:
+    """Strânge masca cu 1 px (marginea din ghid amestecă produsul cu fundalul schiței), dar numai pe părțile
+    groase. Pe cele subțiri, cum e mânerul periei, strângerea mânca aproape tot: la a patra rulare, mânerul real
+    a ieșit decolorat, pentru că în locul lui rămăsese ce pictase modelul."""
+    eroded = binary.filter(ImageFilter.MinFilter(3))
+    thick = eroded.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(5))  # unde masca are ≥ 5 px
+    return Image.fromarray(np.where(np.asarray(thick) > 0, np.asarray(eroded), np.asarray(binary)).astype(np.uint8))
+
+
+def grip_zone(mask: np.ndarray) -> np.ndarray:
+    """Zona gri din mască (bucata de produs lăsată modelului), fără inelul de gri de pe marginea netezită a
+    produsului: păstrăm doar petele gri late de cel puțin 3 px."""
+    band = Image.fromarray(np.where((mask > 60) & (mask <= FIXED), 255, 0).astype(np.uint8))
+    return np.asarray(band.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))) > 0
+
+
+def has_hand(frame: np.ndarray, zone: np.ndarray) -> bool:
+    """E piele în zona dată? Test simplu de culoare (YCrCb), suficient ca să deosebească o mână de un mâner de
+    lemn deschis sau de un căpăcel inventat. Lemnul mai închis la culoare poate trece drept piele."""
+    if zone.sum() < 50:
+        return False
+    ycc = np.asarray(Image.fromarray(frame).convert("YCbCr"), dtype=np.int16)
+    y, cb, cr = ycc[..., 0], ycc[..., 1], ycc[..., 2]
+    skin = (y > 60) & (cr >= 148) & (cr <= 178) & (cb >= 80) & (cb <= 130)  # lemnul deschis are Cr ~142
+    return skin[zone].mean() > 0.25
+
+
 def vace_inputs(pack: dict, depth: list[Image.Image], keep_product: bool) -> tuple[list, list]:
     """Videoul de control și masca pentru VACE. VACE împarte fiecare cadru în două: unde masca e neagră, pixelii
     se păstrează; unde e albă, modelul generează după semnalul de acolo (aici: adâncimea).
@@ -116,9 +143,8 @@ def vace_inputs(pack: dict, depth: list[Image.Image], keep_product: bool) -> tup
             video.append(d)
             masks.append(Image.new("L", (GEN_W, GEN_H), 255))
             continue
-        # Masca strânsă cu 1 px: marginea din ghid amestecă produsul cu fundalul schiței, pe care nu-l păstrăm.
         keep = Image.fromarray(m).resize((GEN_W, GEN_H), Image.BILINEAR).point(lambda v: 255 if v > FIXED else 0)
-        keep = keep.filter(ImageFilter.MinFilter(3))
+        keep = shrink_edges(keep)
         real = Image.fromarray(g).resize((GEN_W, GEN_H), Image.LANCZOS)
         video.append(Image.composite(real, d, keep))
         masks.append(Image.eval(keep, lambda v: 255 - v))  # negru = păstrează produsul, alb = generează
@@ -126,8 +152,9 @@ def vace_inputs(pack: dict, depth: list[Image.Image], keep_product: bool) -> tup
 
 
 def reference_image(product: Image.Image) -> Image.Image:
-    """Produsul decupat, centrat pe alb, la rezoluția de generare. Implicit nu-l mai dăm modelului: cu produsul
-    fixat în cadre nu mai e nevoie de el, iar la a treia rulare modelul a desenat produsul a doua oară, în mână."""
+    """Produsul decupat, centrat pe alb, la rezoluția de generare. La a treia rulare, cu mâna cerută doar prin
+    text, modelul a desenat produsul a doua oară, în mână; la a patra, fără imagine, mâna n-a mai apărut deloc. Cu
+    mâna desenată în ghid, imaginea revine, implicit."""
     canvas = Image.new("RGB", (GEN_W, GEN_H), (255, 255, 255))
     scale = min(GEN_W * 0.9 / product.width, GEN_H * 0.9 / product.height)
     item = product.resize((max(1, round(product.width * scale)), max(1, round(product.height * scale))), Image.LANCZOS)
@@ -215,12 +242,17 @@ def realistic(pack: dict, control: list[Image.Image], masks: list[Image.Image], 
 
 # ---------- pasul 4: produsul real înapoi + verificarea ----------
 
-def soft_mask(mask: np.ndarray) -> np.ndarray:
-    """Unde punem produsul real înapoi: doar zona albă (fără mânerul apucat, unde rămân degetele generate),
-    strânsă cu 1 px (marginea ghidului amestecă produsul cu schița din spate) și netezită."""
-    fixed = Image.fromarray(np.where(mask > FIXED, 255, 0).astype(np.uint8))
-    img = fixed.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.2))
-    return np.asarray(img, dtype=np.float32)[..., None] / 255.0
+def soft_mask(mask: np.ndarray, frame: np.ndarray) -> tuple[np.ndarray, bool]:
+    """Unde punem produsul real înapoi: zona albă, strânsă pe margini (shrink_edges) și netezită.
+
+    Zona gri (bucata de produs lăsată modelului, ca s-o cuprindă mâna) intră și ea, ca plasă de siguranță, dacă
+    modelul n-a desenat acolo o mână: la a patra rulare, fără mână, capătul mânerului devenise un căpăcel
+    portocaliu. Al doilea rezultat spune dacă plasa a fost folosită."""
+    grip = grip_zone(mask)
+    rescued = bool(grip.sum() >= 50 and not has_hand(frame, grip))
+    fixed = (mask > FIXED) | (grip if rescued else False)
+    img = shrink_edges(Image.fromarray(np.where(fixed, 255, 0).astype(np.uint8))).filter(ImageFilter.GaussianBlur(1.0))
+    return np.asarray(img, dtype=np.float32)[..., None] / 255.0, rescued
 
 
 def edges(gray: np.ndarray) -> np.ndarray:
@@ -251,9 +283,11 @@ def finish(pack: dict, generated: list[np.ndarray], out: Path) -> dict:
     guide, mask = pack["guide"], pack["mask"]
     h, w = guide[0].shape[:2]
     raw, final, compare, drift = [], [], [], []
+    rescued_frames = 0
     for g, m, gen in zip(guide, mask, generated):
         up = np.asarray(Image.fromarray(gen).resize((w, h), Image.LANCZOS))
-        alpha = soft_mask(m)
+        alpha, rescued = soft_mask(m, up)
+        rescued_frames += rescued
         composed = (up * (1 - alpha) + g * alpha).astype(np.uint8)
         raw.append(up)
         final.append(composed)
@@ -277,7 +311,8 @@ def finish(pack: dict, generated: list[np.ndarray], out: Path) -> dict:
             "contur_mediu": round(float(np.mean([d["contur"] for d in measured])), 4) if measured else None,
             "cadre_cu_deviere_mare": sum(1 for d in measured if d["contur"] > 0.35 or d["culoare"] > 0.15),
         },
-        "cadre_cu_maner_apucat": sum(1 for m in mask if ((m > 60) & (m <= FIXED)).sum() > 50),
+        "cadre_cu_maner_apucat": sum(1 for m in mask if grip_zone(m).sum() >= 50),
+        "cadre_fara_mana_in_zona_gri": rescued_frames,  # acolo s-a pus înapoi și bucata gri, din produsul real
         "pe_cadru": drift,
         "fisiere": {
             "final.mp4": "scena generată + produsul real pus înapoi (de folosit în reclamă)",
@@ -292,7 +327,7 @@ def finish(pack: dict, generated: list[np.ndarray], out: Path) -> dict:
 # ---------- tot lanțul ----------
 
 def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 0.8,
-        keep_product: bool = True, reference: bool = False, proba: bool = False) -> dict:
+        keep_product: bool = True, reference: bool = True, proba: bool = False) -> dict:
     folder = find_package(input_root)
     pack = load_package(folder)
     pack["use_reference"] = reference
@@ -337,7 +372,7 @@ if __name__ == "__main__":
     parser.add_argument("--control", type=float, default=0.8, help="cât de strict urmează ghidul (0.5–1.0)")
     parser.add_argument("--genereaza-tot", action="store_true",
                         help="nu fixa produsul la generare (varianta primei rulări)")
-    parser.add_argument("--referinta", action="store_true", help="dă modelului și poza produsului decupat")
+    parser.add_argument("--fara-referinta", action="store_true", help="nu-i da modelului poza produsului decupat")
     parser.add_argument("--proba", action="store_true", help="fără modele, doar pe procesor")
     a = parser.parse_args()
     root = a.intrare
@@ -346,4 +381,4 @@ if __name__ == "__main__":
             z.extractall(a.iesire.parent / "pachet")
         root = a.iesire.parent / "pachet"
     run(root, a.iesire, steps=a.pasi, seed=a.seed, conditioning=a.control, keep_product=not a.genereaza_tot,
-        reference=a.referinta, proba=a.proba)
+        reference=not a.fara_referinta, proba=a.proba)
