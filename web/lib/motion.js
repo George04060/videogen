@@ -278,13 +278,16 @@ function radiatorScene(cut, W, H) {
     title: 'Curățare printre elementele caloriferului',
     duration,
     draw,
-    // Scena descrisă precis: lăsat mai liber, modelul a făcut din schița caloriferului un gard de scânduri.
-    prompt: 'Photorealistic vertical video in a bright living room. A person\'s hand comes from the top and firmly '
-      + 'grips the end of the wooden handle of a long, flexible black bristle brush, moving it up and down in the '
-      + 'narrow gap between the sections of a white cast-iron column radiator. The radiator is mounted on a '
-      + 'painted wall, just above a light wooden floor; grey dust falls out from under it. Natural daylight from a '
-      + 'window, soft shadows, steady camera slowly pushing in. The brush keeps exactly its shape, length and colors.',
-    negative: 'fence, picket fence, wooden planks, boards, outdoors, garden, flat white background, overexposed',
+    // Scena descrisă precis: lăsat mai liber, modelul a făcut din schița caloriferului un gard de scânduri. Mâna
+    // e descrisă fără „peri negri”: la a treia rulare, modelul a pus în mână un al doilea cap de perie.
+    prompt: 'Photorealistic vertical video in a bright living room with a light, warm white painted wall. A '
+      + 'person\'s hand comes from the top and holds only the thin end of the wooden handle between thumb and '
+      + 'fingers, with nothing else in the hand. The hand slides the long, flexible radiator brush up and down in '
+      + 'the narrow gap between the sections of a white cast-iron column radiator mounted on the wall, just above '
+      + 'a light wooden floor; grey dust falls out from under it. Natural daylight from a window, soft shadows, '
+      + 'steady camera slowly pushing in. The brush keeps exactly its shape, length and colors.',
+    negative: 'fence, picket fence, wooden planks, boards, outdoors, garden, overexposed, second brush, extra brush '
+      + 'head, hairbrush, broom, bristles in the hand, object in the hand, dark grey wall, gloomy',
   };
 }
 

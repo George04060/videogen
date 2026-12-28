@@ -123,7 +123,7 @@ un alt produs.
 **Concluzie:** produsul fix rezolvă fidelitatea și la generare, nu doar după. Gradul de libertate al modelului e
 un compromis: mai liber înseamnă mână, dar și scenă reinterpretată.
 
-## Etapa 11: a treia rulare, mâna care apucă mânerul (28.12.2026, în curs)
+## Etapa 11: a treia rulare, mâna care apucă mânerul (28.12.2026)
 
 **Schimbat, pe baza rulării a doua:**
 - **caloriferul:** scena e descrisă mai precis („calorifer din fontă pe perete, deasupra parchetului, într-o
@@ -135,5 +135,17 @@ un compromis: mai liber înseamnă mână, dar și scenă reinterpretată.
   desenează acolo mâna în jurul mânerului. Restul periei rămâne 100% din poza reală. Zona aceea ar fi oricum
   acoperită de mână în realitate.
 
-**Rezultat:** urmează.
+**Ce a mers:**
+- **caloriferul e acum un calorifer adevărat:** elemente rotunjite cu nipluri metalice între ele, perete, plintă,
+  parchet, umbră pe perete. Cea mai realistă scenă de până acum;
+- peria rămâne cea reală pe toată lungimea fixată, iar mânerul nu mai iese din cadru;
+- mâna apare din primele cadre și rămâne stabilă până la final, fără să pâlpâie.
+
+**Ce n-a mers:**
+- **modelul a pus în mână un al doilea obiect:** un smoc de peri negri, ca un cap de perie. Mâna ține obiectul
+  inventat, iar capătul mânerului real stă lângă ea, neapucat. Probabil a combinat promptul („mâna ține o perie cu
+  peri negri”) cu imaginea de referință a produsului, pe care i-o dăm separat, și a mai desenat produsul o dată;
+- peretele a ieșit gri, puțin mohorât (efectul secundar al lui „fără fundal alb gol”).
+
+**Concluzie:** scena e rezolvată. Rămâne mâna: zona pe care o lăsăm liberă modelului e exact locul unde inventează.
 

@@ -185,7 +185,7 @@ direct de la poza reală: **mișcarea o decide codul, iar modelul video doar o f
 |---|---|---|---|
 | 1. Decupare | produsul scos din poza pe fundal uniform; se alege automat poza fără text sau cote în jur; produsul lung e culcat pe axa lui, cu capătul de lucru (partea groasă) în față | browser (`web/lib/cutout.js`) | gata |
 | 2. Animație ghid | produsul real e mișcat pe o traiectorie; un obiect flexibil e tăiat în felii și așezat pe o curbă de lungime constantă (se îndoaie, dar nu se lungește). Scena e o schiță (calorifer, studio). Ieșire: ghid + mască cadru cu cadru, 720×1280, 81 de cadre la 16 fps. În mască, alb = produs, gri = capătul mânerului, unde îl apucă mâna | browser (`web/lib/motion.js`) | gata; e folosit și direct în reclame, drept cadru „în acțiune” sigur |
-| 3. Realism | Wan VACE, video-to-video. Pe zona produsului primește pixelii reali din ghid, ca zonă fixă (mască neagră); în rest, adâncimea fiecărui cadru din ghid (Depth Anything V2 Small), ca zonă de generat. Produsul decupat e și imagine de referință; promptul adaugă mâna, lumina, mediul. Demo: Wan 2.1 VACE 1.3B (încape pe T4-ul gratuit din Kaggle); producție: Wan 2.2, aceeași licență Apache 2.0 | GPU (`kaggle/pas3.py`) | rulat de două ori pe Kaggle (vezi mai jos); a treia rulare pregătită |
+| 3. Realism | Wan VACE, video-to-video. Pe zona produsului primește pixelii reali din ghid, ca zonă fixă (mască neagră); în rest, adâncimea fiecărui cadru din ghid (Depth Anything V2 Small), ca zonă de generat. Promptul adaugă mâna, lumina, mediul. Poza produsului decupat, ca imagine de referință, e opțională și oprită implicit (vezi rularea a treia). Demo: Wan 2.1 VACE 1.3B (încape pe T4-ul gratuit din Kaggle); producție: Wan 2.2, aceeași licență Apache 2.0 | GPU (`kaggle/pas3.py`) | rulat de două ori pe Kaggle (vezi mai jos); a treia rulare pregătită |
 | 4. Fidelitate | produsul real (pixelii din ghid) e pus înapoi peste fiecare cadru generat, exact unde spune masca; se măsoară cât a deviat modelul pe zona produsului (culoare, contururi) ca dovadă | CPU (`kaggle/pas3.py`) | scris și verificat (`--proba`) |
 
 De ce produsul e pus înapoi, în loc să sperăm că modelul îl păstrează: știm exact, pe fiecare cadru, unde e
@@ -206,6 +206,11 @@ A apărut o mână naturală care ține mânerul. În schimb, caloriferul a deve
 alb, iar mânerul ieșea din cadru, deci mâna se vedea pe jumătate. În final, mânerul real acoperea degetele.
 **A treia variantă:** scenă descrisă precis în prompt, cu lucrurile de evitat (gard, scânduri, exterior), control
 0.8, peria mai jos în cadru și capătul mânerului lăsat modelului (zona gri din mască).
+
+**A treia rulare:** caloriferul a ieșit realist (nipluri, perete, plintă, parchet), iar mâna, stabilă pe tot
+clipul. Dar modelul a pus în mână un al doilea „cap de perie” și n-a apucat mânerul real. **A patra variantă:**
+fără imaginea de referință a produsului și cu mâna descrisă fără „peri negri” („ține doar capătul subțire de lemn,
+nimic altceva în mână”), plus a doua perie, mătura și obiectul în mână la lucrurile de evitat.
 
 Scena e aleasă deocamdată cu reguli (cuvinte din nume și forma produsului): peria lungă merge la calorifer, orice
 produs primește și prezentarea în studio. În producție, un VLM alege scena, iar biblioteca de scene crește pe

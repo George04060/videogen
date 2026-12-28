@@ -30,6 +30,8 @@ mare; codul rămâne același, se schimbă doar modelul.
   adăugat mâna care ține peria, dar a transformat caloriferul în gard; 0.8 e încercarea de mijloc.
 - `PASTREAZA_PRODUSUL` (implicit True): produsul real e dat modelului ca pixeli ficși. Cu False, modelul generează
   tot cadrul; la prima rulare a transformat astfel perii dintre elemente într-o baghetă de lemn.
+- `REFERINTA` (implicit False): dacă modelul primește și poza produsului decupat. La a treia rulare, cu poza dată,
+  modelul a mai desenat o dată „ceva cu peri negri”, în mâna care trebuia să țină mânerul.
 - `PASI`, `SEED`: finețea și varianta generării.
 
 ## Fișiere

@@ -126,7 +126,8 @@ def vace_inputs(pack: dict, depth: list[Image.Image], keep_product: bool) -> tup
 
 
 def reference_image(product: Image.Image) -> Image.Image:
-    """Produsul decupat, centrat pe alb, la rezoluția de generare."""
+    """Produsul decupat, centrat pe alb, la rezoluția de generare. Implicit nu-l mai dăm modelului: cu produsul
+    fixat în cadre nu mai e nevoie de el, iar la a treia rulare modelul a desenat produsul a doua oară, în mână."""
     canvas = Image.new("RGB", (GEN_W, GEN_H), (255, 255, 255))
     scale = min(GEN_W * 0.9 / product.width, GEN_H * 0.9 / product.height)
     item = product.resize((max(1, round(product.width * scale)), max(1, round(product.height * scale))), Image.LANCZOS)
@@ -177,7 +178,7 @@ def generate(pack: dict, control: list[Image.Image], masks: list[Image.Image], e
         frames = pipe(
             video=control,
             mask=masks,
-            reference_images=[reference_image(pack["product"])],
+            reference_images=[reference_image(pack["product"])] if pack.get("use_reference") else None,
             conditioning_scale=conditioning,
             prompt_embeds=prompt_embeds.to("cuda", dtype),
             negative_prompt_embeds=negative_embeds.to("cuda", dtype),
@@ -291,11 +292,13 @@ def finish(pack: dict, generated: list[np.ndarray], out: Path) -> dict:
 # ---------- tot lanțul ----------
 
 def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 0.8,
-        keep_product: bool = True, proba: bool = False) -> dict:
+        keep_product: bool = True, reference: bool = False, proba: bool = False) -> dict:
     folder = find_package(input_root)
     pack = load_package(folder)
+    pack["use_reference"] = reference
     print(f"pachet: {folder} · scena „{pack['meta'].get('scene')}” · {len(pack['guide'])} cadre · "
-          f"control {conditioning} · produs păstrat: {'da' if keep_product else 'nu'}")
+          f"control {conditioning} · produs păstrat: {'da' if keep_product else 'nu'} · "
+          f"imagine de referință: {'da' if reference else 'nu'}")
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     if proba:
@@ -315,7 +318,8 @@ def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditi
     if not proba:
         generated = realistic(pack, control, masks, steps=steps, seed=seed, conditioning=conditioning)
     summary = finish(pack, generated, out)
-    summary["setari"] = {"pasi": steps, "seed": seed, "control": conditioning, "produs_pastrat": keep_product}
+    summary["setari"] = {"pasi": steps, "seed": seed, "control": conditioning, "produs_pastrat": keep_product,
+                         "imagine_referinta": reference}
     summary["durata_min"] = round((time.time() - t0) / 60, 1)
     (out / "raport.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k != "pe_cadru"}, ensure_ascii=False, indent=2))
@@ -333,6 +337,7 @@ if __name__ == "__main__":
     parser.add_argument("--control", type=float, default=0.8, help="cât de strict urmează ghidul (0.5–1.0)")
     parser.add_argument("--genereaza-tot", action="store_true",
                         help="nu fixa produsul la generare (varianta primei rulări)")
+    parser.add_argument("--referinta", action="store_true", help="dă modelului și poza produsului decupat")
     parser.add_argument("--proba", action="store_true", help="fără modele, doar pe procesor")
     a = parser.parse_args()
     root = a.intrare
@@ -341,4 +346,4 @@ if __name__ == "__main__":
             z.extractall(a.iesire.parent / "pachet")
         root = a.iesire.parent / "pachet"
     run(root, a.iesire, steps=a.pasi, seed=a.seed, conditioning=a.control, keep_product=not a.genereaza_tot,
-        proba=a.proba)
+        reference=a.referinta, proba=a.proba)
