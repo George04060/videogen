@@ -1,7 +1,8 @@
 # Pașii 3–4 pe Kaggle (GPU gratuit)
 
-Din pagina VideoGen descarci **pachetul pentru modelul video** (ZIP). Acest notebook îl transformă într-un clip
-realist în care produsul rămâne cel real.
+Din pagina VideoGen descarci **pachetul pentru modelul video** (ZIP). Are câte un folder pe scenă (la peria de
+calorifer: `1-praf`, `2-frecare`, `3-rezultat`, `4-flexibil`). Notebook-ul face din fiecare un clip realist în
+care produsul rămâne cel real; montajul din pagină le taie apoi scurt, ca pe TikTok.
 
 | Pas | Ce face | Model |
 |---|---|---|
@@ -19,17 +20,19 @@ mare; codul rămâne același, se schimbă doar modelul.
 2. **Create → Notebook → File → Import Notebook** și alegi [videogen-pas3.ipynb](videogen-pas3.ipynb).
 3. **Settings:** *Accelerator* = GPU T4 x2 (sau P100), *Internet* = On.
 4. **Add Input → Upload**: ZIP-ul descărcat din pagina VideoGen.
-5. **Run all.** Prima rulare: aproximativ 35–45 de minute (descărcarea modelelor, ~29 GB, durează și ea).
-   Totul rulează pe serverele Kaggle: modelele se descarcă acolo, nu pe calculatorul tău. Tu urci doar ZIP-ul
-   (câțiva MB) și descarci, dacă vrei, clipul rezultat.
-6. Rezultatul e în tab-ul *Output*: `rezultat/final.mp4`. Îl încarci în pagina VideoGen la „Clipuri cu produsul”,
-   iar reclamele îl folosesc primul.
+5. **Save Version → Save & Run All (Commit)**, nu *Run all*: rularea merge în fundal, poți închide browserul, iar
+   rezultatele rămân salvate în versiune. Într-o sesiune interactivă, fișierele se pierd când se închide sesiunea
+   (așa s-a pierdut `final.mp4` la a șasea rulare). Durează aproximativ 1,5–2 ore pentru 4 scene, plus descărcarea
+   modelelor (~29 GB), totul pe serverele Kaggle, nu pe calculatorul tău.
+6. Rezultatul e în tab-ul *Output* al versiunii: `rezultat/final-1-....mp4` … `final-4-....mp4`. Le încarci pe
+   toate odată în pagina VideoGen la „Clipuri cu produsul”; montajul le folosește în ordinea numelor.
+   `rezultat/raport-scene.json` spune ce scenă a mers; o scenă care eșuează nu le oprește pe celelalte.
 
 ## Setări (celula de dinaintea ultimei)
 
 - `FOTOGRAFIE` (implicit True): primul cadru e întâi pictat ca fotografie, iar modelul video pornește de la el.
   Fără ea (rulările 1–5), modelul video copiază stilul ghidului desenat: la a cincea, totul a ieșit desen animat.
-  Fotografia se salvează separat (`rezultat/poza-1.png`), ca s-o poți judeca înaintea clipului.
+  Fotografia se salvează separat (`rezultat/<scenă>/poza-1.png`), ca s-o poți judeca înaintea clipului.
 - `CONTROL_FOTOGRAFIE` (implicit 0.7): cât de strict urmează fotografia forma primului cadru din ghid. Mai mic =
   mai liber, dar caloriferul sau mâna se pot muta față de mișcarea din ghid.
 - `CONTROL` (implicit 0.7): cât de strict urmează modelul video ghidul. 1.0 copiază ghidul și nu adaugă nimic; 0.8
@@ -39,6 +42,7 @@ mare; codul rămâne același, se schimbă doar modelul.
 - `REFERINTA` (implicit True): dacă modelul video primește și o imagine de referință: fotografia, când există;
   altfel, poza produsului decupat. La a treia rulare, cu mâna cerută doar prin text, poza produsului l-a făcut
   pe model să deseneze „ceva cu peri negri” în mână; la a patra, fără nicio imagine, mâna n-a mai apărut.
+- `DOAR` (implicit None = toate): o listă de cuvinte, ex. `["frecare"]`, ca să refaci doar scenele respective.
 - `PASI`, `SEED`: finețea și varianta generării.
 
 ## Fișiere

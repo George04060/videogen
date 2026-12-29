@@ -136,7 +136,8 @@ function composeStill(asset) {
 
 function wrap(ctx, text, maxWidth) {
   const lines = [];
-  for (const word of text.split(/\s+/)) {
+  // doar la spații obișnuite: spațiul fix (U+00A0) ține cifra lângă unitate („75 cm”)
+  for (const word of text.split(/[ \t\n]+/)) {
     const candidate = lines.length ? `${lines[lines.length - 1]} ${word}` : word;
     if (lines.length && ctx.measureText(candidate).width <= maxWidth) lines[lines.length - 1] = candidate;
     else lines.push(word);
@@ -151,7 +152,40 @@ const CAPTION_STYLES = {
   benefit: { size: 64, weight: 700, color: '#fff', box: 'rgba(17, 17, 17, 0.84)' },
 };
 
-function captionCanvas(text, role) {
+// Peste filmare (montajul din clipuri): text alb cu contur negru gros, fără cutie, pe mijlocul ecranului, ca
+// textele puse direct în TikTok. Cutiile albe/negre de sus rămân pentru reclamele din poze.
+const TIKTOK_Y = 0.6 * H;
+
+function tiktokCaption(text, role) {
+  const out = canvas(W, H);
+  const ctx = out.getContext('2d');
+  let size = role === 'hook' ? 92 : 80;
+  ctx.font = `900 ${size}px Montserrat`;
+  let lines = wrap(ctx, text, CAPTION_MAX_W - 40);
+  while (lines.length > 3 && size > 44) {
+    size -= 6;
+    ctx.font = `900 ${size}px Montserrat`;
+    lines = wrap(ctx, text, CAPTION_MAX_W - 40);
+  }
+  const lineH = Math.round(size * 1.14);
+  const y0 = Math.round(TIKTOK_Y - (lineH * lines.length) / 2);
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.round(size * 0.2);
+  ctx.strokeStyle = '#000';
+  ctx.fillStyle = '#fff';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+  ctx.shadowBlur = 18;
+  lines.forEach((line, i) => ctx.strokeText(line, W / 2, y0 + i * lineH));
+  ctx.shadowColor = 'transparent';
+  lines.forEach((line, i) => ctx.fillText(line, W / 2, y0 + i * lineH));
+  out.centerY = TIKTOK_Y;
+  return out;
+}
+
+function captionCanvas(text, role, look = 'card') {
+  if (look === 'tiktok' && (role === 'hook' || role === 'benefit')) return tiktokCaption(text, role);
   const out = canvas(W, H);
   const ctx = out.getContext('2d');
   const style = CAPTION_STYLES[role] || CAPTION_STYLES.benefit;
@@ -169,7 +203,8 @@ function captionCanvas(text, role) {
   const boxW = Math.round(textW) + 80;
   const boxH = lineH * lines.length + 56;
   const x0 = Math.round((W - boxW) / 2);
-  const y0 = role === 'hook' || role === 'benefit' ? CAPTION_TOP : Math.round(H * 0.16);
+  const y0 = role === 'hook' || role === 'benefit' ? CAPTION_TOP
+    : look === 'tiktok' ? Math.round(TIKTOK_Y - boxH / 2) : Math.round(H * 0.16);
   ctx.fillStyle = style.box;
   ctx.beginPath();
   ctx.roundRect(x0, y0, boxW, boxH, 28);
@@ -178,6 +213,7 @@ function captionCanvas(text, role) {
   ctx.textBaseline = 'top';
   ctx.textAlign = 'center';
   lines.forEach((line, i) => ctx.fillText(line, W / 2, y0 + 28 + i * lineH + size * 0.04));
+  out.centerY = y0 + boxH / 2;
   return out;
 }
 
@@ -226,11 +262,24 @@ export async function renderAd(plan, { audioSupported, voice = null, onProgress 
 
   for (const shot of plan.shots) {
     const frames = Math.round(shot.duration * FPS);
-    const caption = shot.caption ? captionCanvas(shot.caption, shot.role) : null;
+    const caption = shot.caption ? captionCanvas(shot.caption, shot.role, shot.style) : null;
 
     const drawCaption = (i) => {
       if (!caption) return;
       const t = i / FPS;
+      if (shot.style === 'tiktok') {
+        // apare din prima clipă, cu un mic „pop” (de la 85% la 100% în 0,15 s), ca textele din TikTok
+        const k = Math.min(t / 0.15, 1);
+        const zoom = 0.85 + 0.15 * (1 - (1 - k) ** 3);
+        ctx.save();
+        ctx.globalAlpha = Math.min(t / 0.08, 1);
+        ctx.translate(W / 2, caption.centerY);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-W / 2, -caption.centerY);
+        ctx.drawImage(caption, 0, 0);
+        ctx.restore();
+        return;
+      }
       ctx.globalAlpha = Math.min(Math.max((t - 0.15) / 0.35, 0), 1);
       ctx.drawImage(caption, 0, 0);
       ctx.globalAlpha = 1;

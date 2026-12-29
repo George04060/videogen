@@ -155,7 +155,11 @@ function drawHand(c, x, y, angle, k, hw) {
 
 // ---------- scena 1: perie lungă printre elementele unui calorifer ----------
 
-function radiatorScene(cut, W, H) {
+// Patru cadre din aceeași cameră, ca o reclamă filmată: problema (praful dintre elemente, fără produs), folosirea
+// (peria freacă), rezultatul (praful cade pe parchet) și produsul arătat (scena flexScene). Un singur clip de 5 s
+// într-o reclamă de 32 s arăta a slideshow; din patru clipuri diferite, montajul poate tăia scurt, ca pe TikTok.
+// shot: 'praf' | 'frecare' | 'rezultat'.
+function radiatorScene(cut, W, H, shot = 'frecare') {
   const duration = 81 / 16; // 5 s: lungimea standard a unui clip Wan 2.2 (81 de cadre la 16 fps)
   // Peria e mai scurtă în cadru și caloriferul mai jos decât în prima variantă, ca mâna care ține mânerul să
   // încapă întreagă deasupra (la a doua rulare pe Kaggle, mânerul ieșea din cadru și mâna se vedea pe jumătate).
@@ -230,6 +234,24 @@ function radiatorScene(cut, W, H) {
     ctx.fillStyle = '#d6d4cf';
     ctx.fillRect(radX + col / 2, radTop + 0.05 * radH, radW - col, 0.05 * radH);
     ctx.fillRect(radX + col / 2, radBottom - 0.1 * radH, radW - col, 0.05 * radH);
+    if (shot === 'praf') {
+      // Scame și praf în toate golurile dintre elemente, desenate înaintea elementelor, ca să pară înăuntru.
+      const fluff = random(11);
+      ctx.save();
+      ctx.filter = `blur(${Math.max(1, Math.round(0.004 * W))}px)`;
+      for (let i = 0; i < n - 1; i++) {
+        const gx = radX + i * (col + gap) + col + gap / 2;
+        for (let k = 0; k < 45; k++) {
+          const shade = 115 + Math.round(fluff() * 65);
+          ctx.fillStyle = `rgba(${shade}, ${shade - 4}, ${shade - 12}, 0.85)`;
+          ctx.beginPath();
+          ctx.ellipse(gx + (fluff() - 0.5) * gap * 1.4, radTop + (0.06 + fluff() * 0.88) * radH,
+            gap * (0.3 + fluff() * 0.5), 0.004 * H * (1 + fluff() * 2), 0, 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
     columns(ctx);
   }
 
@@ -273,14 +295,31 @@ function radiatorScene(cut, W, H) {
     }
   }
 
+  // Praful care cade. În cadrul „rezultat” e mai mult, mai mare, și rămâne pe parchet.
+  const heavy = shot === 'rezultat';
   const dust = random(7);
-  const particles = Array.from({ length: 70 }, (_, k) => ({
-    born: 0.9 + k * 0.055,
+  const particles = Array.from({ length: heavy ? 160 : 70 }, (_, k) => ({
+    born: heavy ? 0.2 + k * 0.028 : 0.9 + k * 0.055,
     dx: (dust() - 0.5) * gap * 1.6,
     drift: (dust() - 0.5) * 0.04 * W,
-    size: (0.6 + dust() * 1.8) * 0.0035 * W,
+    size: (0.6 + dust() * 1.8) * 0.0035 * W * (heavy ? 1.5 : 1),
     shade: 95 + Math.round(dust() * 50),
+    rest: dust() * 0.02 * H,
   }));
+
+  // Camera: fereastra din scenă care se vede, ținută înăuntrul scenei desenate (altfel s-ar vedea margini goale).
+  const view = (zoom, fx, fy, sx, sy) => {
+    const wx = clamp(fx - sx / zoom, 0, W - W / zoom);
+    const wy = clamp(fy - sy / zoom, 0, H - H / zoom);
+    return { zoom, ox: -wx * zoom, oy: -wy * zoom };
+  };
+  const cameraAt = (t) => {
+    const p = t / duration;
+    if (shot === 'praf') return view(2.3 + 0.3 * p, gapX, radTop + 0.4 * radH, W / 2, H / 2);
+    if (shot === 'rezultat') return view(2.0 + 0.15 * p, gapX, radBottom, W / 2, 0.6 * H);
+    const fy = radTop + 0.1 * H; // se apropie lent de locul unde intră peria
+    return view(1 + 0.06 * p, gapX, fy, gapX, fy);
+  };
 
   function draw(ctx, t, maskCtx = null) {
     const depth = depthAt(t);
@@ -304,31 +343,29 @@ function radiatorScene(cut, W, H) {
       };
     };
 
-    // Camera se apropie lent de locul unde intră peria.
-    const zoom = 1 + 0.06 * (t / duration);
-    const fx = gapX;
-    const fy = radTop + 0.1 * H;
-    const camera = (c) => c.setTransform(zoom, 0, 0, zoom, fx * (1 - zoom), fy * (1 - zoom));
-
+    const { zoom, ox, oy } = cameraAt(t);
+    const camera = (c) => c.setTransform(zoom, 0, 0, zoom, ox, oy);
     const onScreen = (u) => {
       const p = pathAt(u / zoom);
-      return { x: fx + (p.x - fx) * zoom, y: fy + (p.y - fy) * zoom, angle: p.angle };
+      return { x: p.x * zoom + ox, y: p.y * zoom + oy, angle: p.angle };
     };
     lctx.setTransform(1, 0, 0, 1, 0, 0);
     lctx.clearRect(0, 0, W, H);
-    drawAlongPath(lctx, cut, scale * zoom, onScreen);
-    lctx.globalCompositeOperation = 'destination-out';
-    camera(lctx);
-    lctx.drawImage(occluder, 0, 0);
-    lctx.setTransform(1, 0, 0, 1, 0, 0);
-
-    // Mâna ține mânerul: degetele acoperă bucata apucată, deci ea iese și din masca produsului. Ce rămâne în mască
-    // e doar produsul care se vede, iar acela e pus înapoi neschimbat la pasul 4.
-    const grip = onScreen(GRIP_AT * length * zoom);
     hctx.clearRect(0, 0, W, H);
-    drawHand(hctx, grip.x, grip.y, grip.angle, cm * zoom, handleHalf);
-    lctx.drawImage(handLayer, 0, 0);
-    lctx.globalCompositeOperation = 'source-over';
+    if (shot !== 'praf') {
+      drawAlongPath(lctx, cut, scale * zoom, onScreen);
+      lctx.globalCompositeOperation = 'destination-out';
+      camera(lctx);
+      lctx.drawImage(occluder, 0, 0);
+      lctx.setTransform(1, 0, 0, 1, 0, 0);
+
+      // Mâna ține mânerul: degetele acoperă bucata apucată, deci ea iese și din masca produsului. Ce rămâne în
+      // mască e doar produsul care se vede, iar acela e pus înapoi neschimbat la pasul 4.
+      const grip = onScreen(GRIP_AT * length * zoom);
+      drawHand(hctx, grip.x, grip.y, grip.angle, cm * zoom, handleHalf);
+      lctx.drawImage(handLayer, 0, 0);
+      lctx.globalCompositeOperation = 'source-over';
+    }
 
     ctx.save();
     camera(ctx);
@@ -348,12 +385,14 @@ function radiatorScene(cut, W, H) {
     ctx.save();
     camera(ctx);
     for (const p of particles) {
+      if (shot === 'praf') break;
       const age = t - p.born;
-      if (age < 0 || age > 1.4) continue;
-      const alpha = 0.55 * (1 - age / 1.4);
+      if (age < 0 || (!heavy && age > 1.4)) continue;
+      const alpha = heavy ? 0.6 : 0.55 * (1 - age / 1.4);
+      const y = Math.min(radBottom - 0.04 * radH + 0.12 * H * age * age, floorY + p.rest);
       ctx.fillStyle = `rgba(${p.shade}, ${p.shade - 6}, ${p.shade - 14}, ${alpha})`;
       ctx.beginPath();
-      ctx.arc(gapX + p.dx + p.drift * age, radBottom - 0.04 * radH + 0.12 * H * age * age, p.size, 0, TAU);
+      ctx.arc(gapX + p.dx + p.drift * Math.min(age, 1.2), y, p.size, 0, TAU);
       ctx.fill();
     }
     ctx.restore();
@@ -361,26 +400,165 @@ function radiatorScene(cut, W, H) {
     if (maskCtx) paintMask(maskCtx, layer);
   }
 
+  // Camera aceeași în toate cadrele (perete cald, calorifer alb de fontă, parchet deschis, mână de bărbat), ca
+  // fotografiile de pornire, făcute separat, să pară din aceeași filmare.
+  const ROOM = 'warm white painted plaster wall, light oak parquet, soft window daylight';
+  const NEGATIVE_ROOM = 'fence, picket fence, wooden planks, boards, outdoors, garden, overexposed, dark grey wall, gloomy';
+  const SHOTS = {
+    praf: {
+      title: 'Praful dintre elementele caloriferului',
+      hook: 'Uite cât praf se ascunde în calorifer',
+      inAd: false, // fără produs: în reclamele fără clipuri realiste n-are ce arăta
+      prompt: 'Photorealistic vertical close-up video of the narrow gaps between the sections of a white cast-iron '
+        + 'column radiator mounted on a warm white painted wall. The gaps are full of thick grey dust, lint and '
+        + 'hair. Soft natural daylight from a window, the camera slowly pushes in. Static scene, nobody in frame.',
+      negative: `${NEGATIVE_ROOM}, hand, person, brush, clean radiator`,
+      photoPrompt: 'macro close-up of the narrow gaps between the sections of a white cast-iron column radiator, '
+        + `full of thick grey dust, lint and hair, ${ROOM}`,
+    },
+    // Scena descrisă precis: lăsat mai liber, modelul a făcut din schița caloriferului un gard de scânduri. Mâna e
+    // desenată în ghid; textul doar o confirmă, fără „peri negri” (la a treia rulare, modelul a pus în mână un al
+    // doilea cap de perie).
+    frecare: {
+      title: 'Curățare printre elementele caloriferului',
+      prompt: 'Photorealistic vertical video in a bright living room with a light, warm white painted wall. A '
+        + 'realistic human hand, with the forearm coming from the top right, firmly grips the wooden handle in its '
+        + 'fist, with nothing else in the hand. The hand slides the long, flexible radiator brush up and down in '
+        + 'the narrow gap between the sections of a white cast-iron column radiator mounted on the wall, just above '
+        + 'a light wooden floor; grey dust falls out from under it. Natural daylight from a window, soft shadows, '
+        + 'steady camera slowly pushing in. The brush keeps exactly its shape, length and colors.',
+      negative: `${NEGATIVE_ROOM}, second brush, extra brush head, hairbrush, broom, bristles in the hand, object in the hand`,
+      // Pentru fotografia primului cadru (modelul de imagini citește doar ~75 de token-uri, deci text scurt).
+      photoPrompt: "a man's hand with natural skin gripping the thin wooden handle of a long black radiator brush, "
+        + `pushed into the gap between the sections of a white cast-iron column radiator, ${ROOM}`,
+    },
+    rezultat: {
+      title: 'Praful care cade de sub calorifer',
+      prompt: 'Photorealistic vertical close-up video of the bottom of a white cast-iron column radiator on a warm '
+        + 'white painted wall, just above a light oak parquet floor. The black tip of a long, flexible radiator '
+        + 'brush moves up and down in the gap between two sections, and clumps of grey dust fall out from under the '
+        + 'radiator and pile up on the floor. Soft natural daylight, steady camera. The brush keeps exactly its '
+        + 'shape and colors.',
+      negative: `${NEGATIVE_ROOM}, second brush, broom, vacuum cleaner, clean floor`,
+      photoPrompt: 'close-up of the bottom of a white cast-iron column radiator above a light oak parquet floor, '
+        + 'the black tip of a long radiator brush between two sections, clumps of grey dust falling onto the floor, '
+        + 'soft window daylight',
+    },
+  };
+  return { id: `radiator-${shot}`, shot, duration, draw, ...SHOTS[shot] };
+}
+
+// ---------- scena 1b: peria arătată în mână, flexibilă ----------
+
+// Mâna ține peria de mâner, în fața peretelui, și o leagănă ușor: peria se îndoaie ca un bici, cu vârful în urma
+// mâinii. Ca la calorifer, peria e tăiată în felii puse pe o curbă de lungime constantă, deci pixelii rămân din poză.
+function flexScene(cut, W, H) {
+  const duration = 81 / 16;
+  const length = 0.7 * H;
+  const cm = length / 69;
+  const GRIP_AT = 0.075;
+  const scale = length / cut.width;
+  const handleHalf = handleHalfWidth(cut, GRIP_AT) * scale / cm;
+  const floorY = 0.93 * H;
+
+  const background = canvas(W, H);
+  {
+    const ctx = background.getContext('2d');
+    const wall = ctx.createLinearGradient(0, 0, W, floorY);
+    wall.addColorStop(0, '#f1ede6');
+    wall.addColorStop(1, '#d9d2c7');
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, W, floorY);
+    const floor = ctx.createLinearGradient(0, floorY, 0, H);
+    floor.addColorStop(0, '#b9a58a');
+    floor.addColorStop(1, '#9c8668');
+    ctx.fillStyle = floor;
+    ctx.fillRect(0, floorY, W, H - floorY);
+    ctx.fillStyle = '#f5f3ef';
+    ctx.fillRect(0, floorY - 0.012 * H, W, 0.012 * H);
+  }
+  const layer = canvas(W, H);
+  const lctx = layer.getContext('2d');
+  const handLayer = canvas(W, H);
+  const hctx = handLayer.getContext('2d');
+
+  const SAMPLES = 200;
+  const px = new Float32Array(SAMPLES + 1);
+  const py = new Float32Array(SAMPLES + 1);
+  const pa = new Float32Array(SAMPLES + 1);
+
+  function draw(ctx, t, maskCtx = null) {
+    // Mâna se mișcă stânga-dreapta; peria pornește în jos din mână și se curbează tot mai tare spre vârf, cu
+    // întârziere față de mână (vârful rămâne în urmă).
+    const swing = Math.sin((TAU * t) / 1.7);
+    const lag = Math.sin((TAU * t) / 1.7 - 0.9);
+    const zoom = 1 + 0.05 * (t / duration);
+    const cx = W / 2;
+    const cy = 0.45 * H;
+    let x = (0.5 + 0.05 * swing) * W;
+    let y = 0.1 * H;
+    const du = length / SAMPLES;
+    for (let i = 0; i <= SAMPLES; i++) {
+      const sN = i / SAMPLES;
+      const angle = Math.PI / 2 + 0.12 * swing - 1.0 * lag * sN * sN;
+      px[i] = x;
+      py[i] = y;
+      pa[i] = angle;
+      x += Math.cos(angle) * du;
+      y += Math.sin(angle) * du;
+    }
+    const onScreen = (u) => {
+      const f = clamp((u / zoom / length) * SAMPLES, 0, SAMPLES - 1e-6);
+      const i = Math.floor(f);
+      const w = f - i;
+      const j = Math.min(i + 1, SAMPLES);
+      return {
+        x: cx + (px[i] + (px[j] - px[i]) * w - cx) * zoom,
+        y: cy + (py[i] + (py[j] - py[i]) * w - cy) * zoom,
+        angle: pa[i] + (pa[j] - pa[i]) * w,
+      };
+    };
+
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
+    lctx.clearRect(0, 0, W, H);
+    drawAlongPath(lctx, cut, scale * zoom, onScreen);
+    const grip = onScreen(GRIP_AT * length * zoom);
+    hctx.clearRect(0, 0, W, H);
+    drawHand(hctx, grip.x, grip.y, grip.angle, cm * zoom, handleHalf);
+    lctx.globalCompositeOperation = 'destination-out';
+    lctx.drawImage(handLayer, 0, 0);
+    lctx.globalCompositeOperation = 'source-over';
+
+    ctx.save();
+    ctx.setTransform(zoom, 0, 0, zoom, cx * (1 - zoom), cy * (1 - zoom));
+    ctx.drawImage(background, 0, 0);
+    ctx.restore();
+    ctx.save();
+    ctx.shadowColor = 'rgba(40, 30, 20, 0.3)';
+    ctx.shadowBlur = 0.025 * W;
+    ctx.shadowOffsetX = 0.02 * W;
+    ctx.shadowOffsetY = 0.012 * W;
+    ctx.drawImage(layer, 0, 0);
+    ctx.drawImage(handLayer, 0, 0);
+    ctx.restore();
+
+    if (maskCtx) paintMask(maskCtx, layer);
+  }
+
   return {
-    id: 'radiator',
-    title: 'Curățare printre elementele caloriferului',
+    id: 'radiator-flexibil',
+    shot: 'flexibil',
+    title: 'Peria flexibilă, în mână',
     duration,
     draw,
-    // Scena descrisă precis: lăsat mai liber, modelul a făcut din schița caloriferului un gard de scânduri. Mâna
-    // e desenată în ghid; textul doar o confirmă, fără „peri negri” (la a treia rulare, modelul a pus în mână un al
-    // doilea cap de perie).
-    prompt: 'Photorealistic vertical video in a bright living room with a light, warm white painted wall. A '
-      + 'realistic human hand, with the forearm coming from the top right, firmly grips the wooden handle in its '
-      + 'fist, with nothing else in the hand. The hand slides the long, flexible radiator brush up and down in '
-      + 'the narrow gap between the sections of a white cast-iron column radiator mounted on the wall, just above '
-      + 'a light wooden floor; grey dust falls out from under it. Natural daylight from a window, soft shadows, '
-      + 'steady camera slowly pushing in. The brush keeps exactly its shape, length and colors.',
-    negative: 'fence, picket fence, wooden planks, boards, outdoors, garden, overexposed, second brush, extra brush '
-      + 'head, hairbrush, broom, bristles in the hand, object in the hand, dark grey wall, gloomy',
-    // Pentru fotografia primului cadru (modelul de imagini citește doar ~75 de cuvinte-token, deci text scurt).
-    photoPrompt: 'close-up of a real human hand with natural skin gripping the thin wooden handle of a long black '
-      + 'radiator brush, pushed into the gap between the sections of a white cast-iron column radiator, warm white '
-      + 'painted wall, light oak floor, soft window daylight',
+    prompt: "Photorealistic vertical video in a bright living room. A man's hand, with the forearm coming from the "
+      + 'top right, holds a long, thin, flexible black radiator brush by its wooden handle in front of a warm white '
+      + 'painted wall and gently swings it, so the brush bends and sways like a whip. Natural daylight from a '
+      + 'window, soft shadows, steady camera. The brush keeps exactly its shape, length and colors.',
+    negative: 'fence, wooden planks, outdoors, garden, overexposed, dark grey wall, gloomy, second brush, broom, '
+      + 'hairbrush, object in the hand',
+    photoPrompt: "a man's hand holding up a long thin flexible black radiator brush by its wooden handle, the brush "
+      + 'hanging down and bending in a curve, warm white painted plaster wall, soft window daylight',
   };
 }
 
@@ -465,6 +643,7 @@ function studioScene(cut, W, H) {
 
   return {
     id: 'studio',
+    shot: 'studio',
     title: 'Prezentare în studio',
     duration,
     draw,
@@ -481,7 +660,17 @@ function studioScene(cut, W, H) {
 // Unde arătăm produsul „în acțiune”. Aici, reguli simple după nume/descriere și forma produsului; în producție,
 // un model care înțelege imaginea (VLM) alege sau descrie scena, iar biblioteca de scene crește pe categorii.
 const ACTION_SCENES = [
-  { test: (text, cut) => /calorifer|radiator|uscător|uscator|tubulatur|canal/i.test(text) && cut.single.width / cut.single.height >= 8, make: radiatorScene, from: 'single' },
+  {
+    test: (text, cut) => /calorifer|radiator|uscător|uscator|tubulatur|canal/i.test(text) && cut.single.width / cut.single.height >= 8,
+    from: 'single',
+    // problema, folosirea, rezultatul, produsul arătat: în această ordine merg și la modelul video, și în montaj
+    shots: [
+      (cut, W, H) => radiatorScene(cut, W, H, 'praf'),
+      (cut, W, H) => radiatorScene(cut, W, H, 'frecare'),
+      (cut, W, H) => radiatorScene(cut, W, H, 'rezultat'),
+      flexScene,
+    ],
+  },
 ];
 
 /**
@@ -502,6 +691,9 @@ export function motionAssets(cut, product) {
       prompt: sample.prompt,
       negative: sample.negative || '',
       photoPrompt: sample.photoPrompt || '',
+      shot: sample.shot || sample.id,
+      hook: sample.hook || null,
+      inAd: sample.inAd !== false,
       duration: sample.duration,
       packshot: false,
       scene(W, H) {
@@ -513,7 +705,7 @@ export function motionAssets(cut, product) {
   };
   const list = [];
   const action = ACTION_SCENES.find((s) => s.test(text, cut));
-  if (action) list.push(asset('action', action.make, action.from));
+  if (action) for (const make of action.shots) list.push(asset('action', make, action.from));
   list.push(asset('studio', studioScene, 'whole'));
   return list;
 }

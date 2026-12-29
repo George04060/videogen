@@ -51,18 +51,20 @@ PHOTO_NEGATIVE = ("cartoon, illustration, drawing, painting, anime, vector art, 
 
 # ---------- pachetul ----------
 
-def find_package(root: Path) -> Path:
-    """Folderul cu prompt.json. Kaggle dezarhivează singur ZIP-urile încărcate ca dataset; dacă găsim doar ZIP-ul,
-    îl dezarhivăm noi."""
-    for meta in sorted(root.rglob("prompt.json")):
-        if (meta.parent / "ghid.mp4").exists():
-            return meta.parent
+def find_packages(root: Path) -> list[Path]:
+    """Scenele din pachet: fiecare folder cu prompt.json + ghid.mp4, în ordinea numelor (1-praf, 2-frecare…).
+    Pachetele vechi au o singură scenă, direct în rădăcină. Kaggle dezarhivează singur ZIP-urile încărcate ca
+    dataset; dacă găsim doar ZIP-ul, îl dezarhivăm noi."""
+    found = sorted({m.parent for m in root.rglob("prompt.json") if (m.parent / "ghid.mp4").exists()},
+                   key=lambda f: f.name)
+    if found:
+        return found
     for archive in sorted(root.rglob("*.zip")):
         with zipfile.ZipFile(archive) as z:
-            if "prompt.json" in z.namelist():
+            if any(n.endswith("prompt.json") for n in z.namelist()):
                 target = Path("pachet")
                 z.extractall(target)
-                return target
+                return find_packages(target)
     raise FileNotFoundError(f"Nu găsesc pachetul VideoGen (prompt.json + ghid.mp4) în {root}")
 
 
@@ -399,10 +401,37 @@ def finish(pack: dict, generated: list[np.ndarray], out: Path) -> dict:
 
 # ---------- tot lanțul ----------
 
-def run(input_root: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 0.7,
-        keep_product: bool = True, reference: bool = True, photo: bool = True, photo_conditioning: float = 0.7,
-        proba: bool = False) -> dict:
-    folder = find_package(input_root)
+def run(input_root: Path, out: Path, *, only: list[str] | None = None, **settings) -> list[dict]:
+    """Toate scenele din pachet, pe rând. Fiecare are folderul ei în out (out/2-frecare/...), iar clipurile finale
+    sunt copiate și unul lângă altul (out/final-1-praf.mp4, final-2-frecare.mp4…), ca să le descarci și să le încarci
+    în pagină toate odată. O scenă care eșuează e notată în raport, iar celelalte merg mai departe: rularea durează
+    1–2 ore și nu trebuie pierdută toată pentru o eroare."""
+    import shutil
+    import traceback
+
+    folders = find_packages(input_root)
+    if only:
+        folders = [f for f in folders if any(key in f.name for key in only)]
+    print(f"{len(folders)} scene: {', '.join(f.name for f in folders)}")
+    out.mkdir(parents=True, exist_ok=True)
+    summaries = []
+    for i, folder in enumerate(folders, 1):
+        name = folder.name if len(folders) > 1 or folder.name[:1].isdigit() else "scena"
+        print(f"\n===== scena {i} din {len(folders)}: {name} =====")
+        try:
+            summary = run_scene(folder, out / name, **settings)
+            shutil.copyfile(out / name / "final.mp4", out / f"final-{name}.mp4")
+            summaries.append({"scena": name, **{k: v for k, v in summary.items() if k != "pe_cadru"}})
+        except Exception as error:  # noqa: BLE001 – o scenă stricată nu oprește restul
+            traceback.print_exc()
+            summaries.append({"scena": name, "eroare": f"{type(error).__name__}: {error}"})
+        (out / "raport-scene.json").write_text(json.dumps(summaries, ensure_ascii=False, indent=2), encoding="utf-8")
+    return summaries
+
+
+def run_scene(folder: Path, out: Path, *, steps: int = 25, seed: int = 42, conditioning: float = 0.7,
+              keep_product: bool = True, reference: bool = True, photo: bool = True, photo_conditioning: float = 0.7,
+              proba: bool = False) -> dict:
     pack = load_package(folder)
     pack["use_reference"] = reference
     print(f"pachet: {folder} · scena „{pack['meta'].get('scene')}” · {len(pack['guide'])} cadre · "
@@ -459,12 +488,13 @@ if __name__ == "__main__":
                         help="nu fixa produsul la generare (varianta primei rulări)")
     parser.add_argument("--fara-referinta", action="store_true", help="nu-i da modelului poza produsului decupat")
     parser.add_argument("--proba", action="store_true", help="fără modele, doar pe procesor")
+    parser.add_argument("--doar", nargs="*", help="doar scenele ale căror nume conțin aceste cuvinte (ex. frecare)")
     a = parser.parse_args()
     root = a.intrare
     if root.suffix == ".zip":
         with zipfile.ZipFile(root) as z:
             z.extractall(a.iesire.parent / "pachet")
         root = a.iesire.parent / "pachet"
-    run(root, a.iesire, steps=a.pasi, seed=a.seed, conditioning=a.control, keep_product=not a.genereaza_tot,
+    run(root, a.iesire, only=a.doar, steps=a.pasi, seed=a.seed, conditioning=a.control, keep_product=not a.genereaza_tot,
         reference=not a.fara_referinta, photo=not a.fara_fotografie, photo_conditioning=a.control_fotografie,
         proba=a.proba)

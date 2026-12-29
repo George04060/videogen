@@ -179,58 +179,76 @@ async function collectAssets() {
 const NEGATIVE_PROMPT = 'deformed product, changed shape, wrong proportions, extra objects, duplicated product, '
   + 'melting, morphing, extra fingers, deformed hands, text, watermark, logo, blurry, low quality, flicker';
 
-function guideReadme(asset, cut) {
+function guideReadme(scenes, cut) {
   return [
     'VideoGen – pachetul pentru modelul video (pasul 3)',
     '',
-    `Scena: ${asset.title}`,
     `Produsul decupat din: ${cut.source} (${cut.method})`,
+    'Scene, câte un folder fiecare, în ordinea din reclamă:',
+    ...scenes.map(({ folder, asset }) => `  ${folder.padEnd(14)} ${asset.title}`),
     '',
+    'În fiecare folder:',
     'ghid.mp4        animația ghid: produsul real (pixeli din poză), mișcat de cod; scena e o schiță',
-    'masca.mp4       masca produsului, cadru cu cadru (alb = produs; gri = mânerul apucat de mână, pe care',
-    '                modelul are voie să-l redeseneze)',
-    'cadru-0.png     primul cadru al ghidului (imaginea de start pentru modelul video)',
+    'masca.mp4       masca produsului, cadru cu cadru (alb = produs; negru = scena; o scenă fără produs are',
+    '                masca neagră)',
+    'cadru-0.png     primul cadru al ghidului (din el se face fotografia de pornire)',
     'masca-0.png     masca primului cadru',
     'produs.png      produsul decupat (fundal transparent)',
-    'prompt.json     textul pentru model, formatul (720x1280, 81 de cadre la 16 fps) și ce nu vrem',
+    'prompt.json     textul pentru model (video și fotografie), formatul (720x1280, 81 de cadre la 16 fps) și ce',
+    '                nu vrem',
     '',
-    'Pasul 3: Wan 2.2 (licență Apache 2.0), video-to-video, cu ghid.mp4 ca structură/mișcare și cadru-0.png ca',
-    'imagine de start, face scena realistă. Pasul 4: în fiecare cadru generat, produsul din zona măștii e comparat',
-    'cu produs.png; cadrele unde s-a schimbat sunt respinse și înlocuite cu ghidul.',
+    'Pe GPU (kaggle/videogen-pas3.ipynb), pentru fiecare scenă: primul cadru e pictat ca fotografie în jurul',
+    'produsului real, Wan VACE îl continuă pe forma și mișcarea din ghid, apoi produsul real e pus înapoi peste',
+    'fiecare cadru. Rezultatul: final-1-....mp4 … final-4-....mp4, de încărcat toate în pagină, la „Clipuri cu',
+    'produsul”.',
   ].join('\n');
 }
 
-async function showMotion(asset, cut, product) {
-  const label = 'Pregătesc pachetul pentru modelul video…';
-  setProgress(0.99, label);
-  const out = await renderGuide(asset);
-  const cutoutBlob = await new Promise((r) => (asset.role === 'action' ? cut.single : cut.whole).toBlob(r, 'image/png'));
-  const meta = {
-    schema: 'videogen.guide/2',
-    product: product.name || null,
-    scene: asset.title,
-    model: 'Wan 2.2 (Apache-2.0), video-to-video',
-    ...GUIDE,
-    prompt: asset.prompt,
-    negative_prompt: [NEGATIVE_PROMPT, asset.negative].filter(Boolean).join(', '),
-    photo_prompt: asset.photoPrompt || null,
-    mask_levels: { product: 255, grip: MASK_GRIP, background: 0 },
-    cutout_source: cut.source,
-    cutout_method: cut.method,
-  };
-  const zip = await makeZip([
-    { name: 'CITESTE.txt', data: guideReadme(asset, cut) },
-    { name: 'prompt.json', data: JSON.stringify(meta, null, 2) },
-    { name: 'ghid.mp4', data: out.guide },
-    { name: 'masca.mp4', data: out.mask },
-    { name: 'cadru-0.png', data: out.firstFrame },
-    { name: 'masca-0.png', data: out.firstMask },
-    { name: 'produs.png', data: cutoutBlob },
-  ]);
+async function showMotion(motion, cut, product) {
+  // La modelul video merg toate scenele „în acțiune” (problema, folosirea, rezultatul, produsul arătat); dacă
+  // produsul n-are încă o scenă, merge prezentarea în studio.
+  const actions = motion.filter((a) => a.role === 'action');
+  const list = actions.length ? actions : motion.filter((a) => a.role === 'studio');
+  const cutoutBlob = await new Promise((r) => (list[0].role === 'action' ? cut.single : cut.whole).toBlob(r, 'image/png'));
+  const files = [];
+  const scenes = [];
+  let preview = null;
+  for (const [i, asset] of list.entries()) {
+    setProgress(0.99, `Pregătesc scena ${i + 1} din ${list.length} pentru modelul video…`);
+    const out = await renderGuide(asset);
+    const folder = `${i + 1}-${asset.shot}`;
+    const meta = {
+      schema: 'videogen.guide/3',
+      product: product.name || null,
+      scene: asset.title,
+      shot: asset.shot,
+      order: i + 1,
+      model: 'Wan 2.1 VACE (Apache-2.0), video-to-video, pornind de la o fotografie',
+      ...GUIDE,
+      prompt: asset.prompt,
+      negative_prompt: [NEGATIVE_PROMPT, asset.negative].filter(Boolean).join(', '),
+      photo_prompt: asset.photoPrompt || null,
+      mask_levels: { product: 255, grip: MASK_GRIP, background: 0 },
+      cutout_source: cut.source,
+      cutout_method: cut.method,
+    };
+    files.push(
+      { name: `${folder}/prompt.json`, data: JSON.stringify(meta, null, 2) },
+      { name: `${folder}/ghid.mp4`, data: out.guide },
+      { name: `${folder}/masca.mp4`, data: out.mask },
+      { name: `${folder}/cadru-0.png`, data: out.firstFrame },
+      { name: `${folder}/masca-0.png`, data: out.firstMask },
+      { name: `${folder}/produs.png`, data: cutoutBlob },
+    );
+    scenes.push({ folder, asset });
+    if (!preview || (asset.inAd && !preview.asset.inAd)) preview = { asset, out };
+  }
+  const zip = await makeZip([{ name: 'CITESTE.txt', data: guideReadme(scenes, cut) }, ...files]);
   $('cutout-preview').src = URL.createObjectURL(cutoutBlob);
-  $('cutout-info').textContent = `Decupat din ${cut.source} · ${cut.method}`;
-  $('guide-preview').src = URL.createObjectURL(out.guide);
-  $('mask-preview').src = URL.createObjectURL(out.mask);
+  $('cutout-info').textContent = `Decupat din ${cut.source} · ${cut.method} · ${list.length} `
+    + `${list.length === 1 ? 'scenă' : 'scene'} în pachet`;
+  $('guide-preview').src = URL.createObjectURL(preview.out.guide);
+  $('mask-preview').src = URL.createObjectURL(preview.out.mask);
   $('guide-download').href = URL.createObjectURL(zip);
   $('motion-result').hidden = false;
 }
@@ -278,7 +296,7 @@ $('generate').addEventListener('click', async () => {
       });
       $('clips').append(clipCard(plan, result));
     }
-    if (motion.length) await showMotion(motion[0], cut, product);
+    if (motion.length) await showMotion(motion, cut, product);
     let done = support.audio ? 'Gata.' : 'Gata. Browserul tău nu poate crea sunet AAC, așa că reclamele sunt fără sunet.';
     if ($('motion').checked && !cut) done += ' Nu am reușit să decupez produsul din poze, așa că reclamele nu au cadre în mișcare.';
     setProgress(1, done);

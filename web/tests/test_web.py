@@ -66,7 +66,7 @@ def generate_and_check(app, out: Path, prefix: str, count: int) -> None:
         assert 30 <= p["duration"] <= 50, p
 
 
-GUIDE_FILES = {"CITESTE.txt", "prompt.json", "ghid.mp4", "masca.mp4", "cadru-0.png", "masca-0.png", "produs.png"}
+SCENE_FILES = {"prompt.json", "ghid.mp4", "masca.mp4", "cadru-0.png", "masca-0.png", "produs.png"}
 
 
 def check_guide(app, out: Path, prefix: str) -> None:
@@ -77,14 +77,23 @@ def check_guide(app, out: Path, prefix: str) -> None:
     target = out / f"{prefix}-ghid.zip"
     info.value.save_as(target)
     with zipfile.ZipFile(target) as z:
-        assert z.testzip() is None and set(z.namelist()) == GUIDE_FILES, z.namelist()
-        meta = json.loads(z.read("prompt.json"))
-        z.extract("ghid.mp4", out / prefix)
-    stream = json.loads(subprocess.run(
-        ["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=width,height,nb_read_frames",
-         "-of", "json", str(out / prefix / "ghid.mp4")], capture_output=True, text=True, check=True).stdout)["streams"][0]
-    print(f"    {target.name}: scena „{meta['scene']}”, {stream['width']}×{stream['height']}, {stream['nb_read_frames']} cadre")
-    assert (stream["width"], stream["height"], int(stream["nb_read_frames"])) == (720, 1280, 81), stream
+        names = z.namelist()
+        assert z.testzip() is None and "CITESTE.txt" in names, names
+        folders = sorted({n.split("/")[0] for n in names if "/" in n})
+        assert folders, names
+        for folder in folders:
+            files = {n.split("/", 1)[1] for n in names if n.startswith(folder + "/")}
+            assert files == SCENE_FILES, (folder, files)
+            z.extract(f"{folder}/ghid.mp4", out / prefix)
+            z.extract(f"{folder}/masca.mp4", out / prefix)
+            meta = json.loads(z.read(f"{folder}/prompt.json"))
+            stream = json.loads(subprocess.run(
+                ["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=width,height,nb_read_frames",
+                 "-of", "json", str(out / prefix / folder / "ghid.mp4")],
+                capture_output=True, text=True, check=True).stdout)["streams"][0]
+            print(f"    {target.name} · {folder}: „{meta['scene']}”, {stream['width']}×{stream['height']}, "
+                  f"{stream['nb_read_frames']} cadre")
+            assert (stream["width"], stream["height"], int(stream["nb_read_frames"])) == (720, 1280, 81), stream
 
 
 def main():
@@ -93,7 +102,7 @@ def main():
     parser.add_argument("--channel", default="msedge")
     parser.add_argument("--out", type=Path, default=Path("web-test-output"))
     parser.add_argument("--photos", nargs="*", default=[])
-    parser.add_argument("--video")
+    parser.add_argument("--video", nargs="*", default=[], help="unul sau mai multe clipuri")
     parser.add_argument("--app-url", help="adresa aplicației publicate; implicit servește web/ local")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)

@@ -235,6 +235,15 @@ clipul, cameră reală (perete tencuit, calorifer de fontă cu robinet, plintă,
 Rămân finisaje: antebrațul își pierde treptat textura din fotografie spre final, praful nu apare, iar 480p mărit e
 puțin moale.
 
+**Prima reclamă cu clipul realist** a arătat a „AI slop”, din cauza montajului, nu a clipului: poze de catalog pe
+fundal estompat, 5 s de filmare reluate de trei ori, fraze din descriere în etichete. De aici, **patru scene pe
+produs** (la perie: praful dintre elemente, fără produs; frecarea; praful care cade pe parchet; peria arătată în
+mână, îndoindu-se), toate în același pachet și făcute pe GPU într-o singură rulare, și **montajul din clipuri**:
+când există cel puțin două clipuri realiste, reclama e făcută doar din ele, tăiate la 2–2,6 s, pe tot ecranul, cu
+texte de cel mult 6 cuvinte, albe cu contur, peste filmare (ca textele puse direct în TikTok). Problema deschide
+reclama; pozele de catalog rămân doar pentru cadrul final. Ghidul desenat rămâne plasa de siguranță pentru
+produsele fără clipuri.
+
 Scena e aleasă deocamdată cu reguli (cuvinte din nume și forma produsului): peria lungă merge la calorifer, orice
 produs primește și prezentarea în studio. În producție, un VLM alege scena, iar biblioteca de scene crește pe
 categorii de produs.

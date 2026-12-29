@@ -234,7 +234,7 @@ cameră și adâncime, plus praf și lumină. Arată mereu realist, chiar dacă 
 **Concluzie:** direcția e confirmată. Fotografia de pornire rezolvă aspectul, iar ghidul programat rezolvă forma,
 mișcarea și produsul. Ce rămâne sunt finisaje, nu probleme de principiu.
 
-## Etapa 15: prima reclamă cu clipul realist (29.12.2026, în curs)
+## Etapa 15: prima reclamă cu clipul realist (29.12.2026)
 
 **Făcut:** clipul de la a șasea rulare, încărcat în pagină la „Clipuri cu produsul”, împreună cu pozele perii.
 Pagina a montat singură o reclamă verticală de 32,5 s, cu texte, voce, preț și „Comandă acum”; clipul realist o
@@ -246,3 +246,40 @@ de siguranță pentru produsele fără clip.
 
 **De făcut:** previzualizarea e făcută din panoul din dreapta al comparației (jumătate din rezoluție); varianta
 finală se face din `final.mp4`, descărcat de pe Kaggle.
+
+**Verdict: arată a „AI slop”.** Clipul realist a fost bun, dar reclama din jurul lui nu. De ce:
+- **montajul e un slideshow:** pozele de magazin, orizontale, puse pe un fundal estompat și mișcate lent, de trei
+  ori aceeași; așa arată reclamele făcute automat, nu cele filmate;
+- **doar 5 s de mișcare reală într-o reclamă de 32 s,** reluate de trei ori;
+- **primul cadru taie mâna:** încadrarea pentru text lasă în cadru doar antebrațul, care, mărit de trei ori,
+  arată ca un băț de lemn. Exact secunda care trebuie să oprească scroll-ul e cea mai artificială;
+- **textele sunt fraze copiate din descriere,** în etichete generice;
+- **fără voce și fără muzică** (vocea e amânată, la cererea clientului), deci reclama e mută;
+- clipul a fost luat din comparație, la jumătate din rezoluție: sesiunea Kaggle s-a închis, iar fișierele dintr-o
+  sesiune interactivă se pierd. Data viitoare: **Save Version**, ca rezultatele să rămână.
+
+**Concluzie:** acum problema nu mai e modelul video, ci montajul. O reclamă care nu pare făcută de AI are nevoie de
+mai multe cadre filmate diferite (problema, folosirea, rezultatul), tăiate scurt, pe tot ecranul, cu texte puține,
+în stilul TikTok, nu de poze de catalog.
+
+## Etapa 16: patru scene și montaj în stil TikTok (29.12.2026, în curs)
+
+**Schimbat, pe baza verdictului de la etapa 15:**
+- **patru scene pentru același produs,** desenate de cod și trimise la GPU într-un singur pachet, în ordinea unei
+  reclame filmate:
+  1. **problema:** prim-plan cu praful și scamele dintre elementele caloriferului (fără produs);
+  2. **folosirea:** peria intră și freacă (scena de la rularea a șasea);
+  3. **rezultatul:** prim-plan jos, praful cade de sub calorifer și se strânge pe parchet;
+  4. **produsul arătat:** mâna ține peria de mâner și o leagănă, iar peria se îndoaie (se vede cât e de flexibilă).
+
+  Toate patru descriu aceeași cameră (perete cald, calorifer de fontă, parchet deschis, mână de bărbat), ca să
+  pară din aceeași filmare;
+- **montajul nou,** când există clipuri realiste: doar filmare, pe tot ecranul, tăiată la 2–2,6 s; reclama începe
+  cu problema („Uite cât praf se ascunde în calorifer”); texte de cel mult 6 cuvinte, albe cu contur negru, peste
+  filmare, care apar cu un mic „pop”, ca în TikTok; prețul peste filmare; pozele de catalog doar la final, la
+  „Comandă acum”;
+- **pe Kaggle,** notebook-ul face toate scenele pe rând (1,5–2 ore) și se pornește cu **Save Version**, ca
+  rezultatele să nu se mai piardă. O scenă care eșuează nu le oprește pe celelalte.
+
+**Rezultat:** urmează.
+

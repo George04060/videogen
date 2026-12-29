@@ -90,12 +90,13 @@
     <h2>Mișcarea: ce primește modelul video</h2>
     <p class="small">Produsul e decupat din poza reală și mișcat de cod, deci arată exact ca în poză. Pasul următor
       rulează pe un GPU gratuit (<a href="https://github.com/George04060/videogen/tree/main/kaggle">notebook Kaggle</a>):
-      un model video open-source (Wan VACE) face scena realistă pornind de la acest ghid, apoi produsul real e pus
-      înapoi peste fiecare cadru, exact unde spune masca. Clipul rezultat (final.mp4) îl încarci mai sus, la
-      „Clipuri cu produsul”.</p>
+      pentru fiecare scenă din pachet, primul cadru e pictat ca fotografie, un model video open-source (Wan VACE) îl
+      continuă pe mișcarea din ghid, apoi produsul real e pus înapoi peste fiecare cadru, exact unde spune masca.
+      Clipurile rezultate (final-1-….mp4, final-2-….mp4 …) le încarci toate mai sus, la „Clipuri cu produsul”:
+      montajul le folosește în ordine, tăiate scurt.</p>
     <div class="motion-grid">
       <figure><img id="cutout-preview" alt="Produsul decupat"><figcaption id="cutout-info" class="small"></figcaption></figure>
-      <figure><video id="guide-preview" controls playsinline muted loop></video><figcaption class="small">Animația ghid</figcaption></figure>
+      <figure><video id="guide-preview" controls playsinline muted loop></video><figcaption class="small">Animația ghid (scena principală)</figcaption></figure>
       <figure><video id="mask-preview" controls playsinline muted loop></video><figcaption class="small">Masca produsului</figcaption></figure>
     </div>
     <a id="guide-download" class="button" download="videogen-ghid.zip">Descarcă pachetul pentru modelul video (.zip)</a>
