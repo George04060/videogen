@@ -233,3 +233,16 @@ cameră și adâncime, plus praf și lumină. Arată mereu realist, chiar dacă 
 
 **Concluzie:** direcția e confirmată. Fotografia de pornire rezolvă aspectul, iar ghidul programat rezolvă forma,
 mișcarea și produsul. Ce rămâne sunt finisaje, nu probleme de principiu.
+
+## Etapa 15: prima reclamă cu clipul realist (29.12.2026, în curs)
+
+**Făcut:** clipul de la a șasea rulare, încărcat în pagină la „Clipuri cu produsul”, împreună cu pozele perii.
+Pagina a montat singură o reclamă verticală de 32,5 s, cu texte, voce, preț și „Comandă acum”; clipul realist o
+deschide și revine la mijloc.
+
+**Corectat pe drum:** reclama punea lângă clipul realist și animația desenată (ghidul), iar amestecul de filmare
+cu desen arăta prost. Acum, când există un clip realist, ghidul desenat nu mai intră în reclamă; rămâne doar plasa
+de siguranță pentru produsele fără clip.
+
+**De făcut:** previzualizarea e făcută din panoul din dreapta al comparației (jumătate din rezoluție); varianta
+finală se face din `final.mp4`, descărcat de pe Kaggle.

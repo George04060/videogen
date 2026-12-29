@@ -2,7 +2,8 @@
 // Portat din app/pipeline/storyboard.py, ca să ruleze în browser. Bazat pe reguli, fără AI:
 // hook din șabloane, beneficii extrase din descriere, preț, CTA. Structura: hook → beneficii → detalii → preț → CTA.
 // În plus față de varianta server: animațiile ghid (lib/motion.js). Clipurile încărcate (filmări reale sau clipul
-// realist făcut din ghid pe GPU) deschid reclama; fără ele, o deschide scena „în acțiune”. Prezentarea în studio e
+// realist făcut din ghid pe GPU) deschid reclama și iau locul scenei „în acțiune” desenate; fără ele, o deschide
+// scena desenată. Prezentarea în studio e
 // folosită întâi la preț și CTA.
 
 export const MIN_TOTAL = 32;
@@ -108,7 +109,9 @@ function planOne(variant, name, found, price, assets) {
   const videos = rotate(assets.filter((a) => a.kind === 'video'), variant);
   const scenes = rotate(assets.filter((a) => a.kind === 'image' && !a.packshot), variant);
   const packshots = rotate(assets.filter((a) => a.kind === 'image' && a.packshot), variant);
-  const lively = cycle([...videos, ...actions, ...scenes, ...packshots]);
+  // Ghidul desenat e doar plasa de siguranță: cu un clip realist (filmare sau clipul făcut pe GPU), nu-l mai punem
+  // lângă el, ca reclama să nu amestece filmare cu desen.
+  const lively = cycle([...videos, ...(videos.length ? [] : actions), ...scenes, ...packshots]);
   const cleanFirst = cycle([...studio, ...packshots, ...scenes, ...videos]);
   const motions = cycle(rotate(MOTIONS, variant));
   const videoUses = new Map();
