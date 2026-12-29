@@ -185,8 +185,8 @@ direct de la poza reală: **mișcarea o decide codul, iar modelul video doar o f
 |---|---|---|---|
 | 1. Decupare | produsul scos din poza pe fundal uniform; se alege automat poza fără text sau cote în jur; produsul lung e culcat pe axa lui, cu capătul de lucru (partea groasă) în față | browser (`web/lib/cutout.js`) | gata |
 | 2. Animație ghid | produsul real e mișcat pe o traiectorie; un obiect flexibil e tăiat în felii și așezat pe o curbă de lungime constantă (se îndoaie, dar nu se lungește). Scena e o schiță (calorifer, studio); la calorifer, schița include și o mână care apucă mânerul. Ieșire: ghid + mască cadru cu cadru, 720×1280, 81 de cadre la 16 fps. În mască, alb = produsul care se vede (fără bucata acoperită de degete); gri = bucată de produs lăsată modelului (nefolosit acum, păstrat cu plasă de siguranță) | browser (`web/lib/motion.js`) | gata; e folosit și direct în reclame, drept cadru „în acțiune” sigur |
-| 3a. Fotografia de pornire | primul cadru e pictat ca fotografie de un model de imagini (RealVisXL V5, SDXL antrenat pe fotografii, OpenRAIL++), cu ControlNet de adâncime pe forma primului cadru din ghid; produsul rămâne cel din poză (zonă nepictată), apoi e pus înapoi peste rezultat | GPU (`kaggle/pas3.py`) | pregătit pentru a șasea rulare |
-| 3b. Realism | Wan VACE, video-to-video. Primul cadru e fotografia de la 3a, păstrată întreagă, și ea e și imaginea de referință; în celelalte cadre, pe zona produsului primește pixelii reali din ghid, ca zonă fixă (mască neagră), iar în rest adâncimea fiecărui cadru din ghid (Depth Anything V2 Small), ca zonă de generat, cu control 0.7. Demo: Wan 2.1 VACE 1.3B (încape pe T4-ul gratuit din Kaggle); producție: Wan 2.2, aceeași licență Apache 2.0 | GPU (`kaggle/pas3.py`) | rulat de cinci ori pe Kaggle (vezi mai jos); a șasea rulare pregătită |
+| 3a. Fotografia de pornire | primul cadru e pictat ca fotografie de un model de imagini (RealVisXL V5, SDXL antrenat pe fotografii, OpenRAIL++), cu ControlNet de adâncime pe forma primului cadru din ghid; produsul rămâne cel din poză (zonă nepictată), apoi e pus înapoi peste rezultat | GPU (`kaggle/pas3.py`) | rulat o dată, la a șasea rulare: merge |
+| 3b. Realism | Wan VACE, video-to-video. Primul cadru e fotografia de la 3a, păstrată întreagă, și ea e și imaginea de referință; în celelalte cadre, pe zona produsului primește pixelii reali din ghid, ca zonă fixă (mască neagră), iar în rest adâncimea fiecărui cadru din ghid (Depth Anything V2 Small), ca zonă de generat, cu control 0.7. Demo: Wan 2.1 VACE 1.3B (încape pe T4-ul gratuit din Kaggle); producție: Wan 2.2, aceeași licență Apache 2.0 | GPU (`kaggle/pas3.py`) | rulat de șase ori pe Kaggle (vezi mai jos) |
 | 4. Fidelitate | produsul real (pixelii din ghid) e pus înapoi peste fiecare cadru generat, exact unde spune masca; se măsoară cât a deviat modelul pe zona produsului (culoare, contururi) ca dovadă | CPU (`kaggle/pas3.py`) | scris și verificat (`--proba`) |
 
 De ce produsul e pus înapoi, în loc să sperăm că modelul îl păstrează: știm exact, pe fiecare cadru, unde e
@@ -229,6 +229,11 @@ pe forma din ghid și în jurul produsului real. Modelul video pornește de la f
 imagine de referință), iar ghidul îi dă doar forma și mișcarea (control 0.7). În ghid, peria e deja băgată între
 elemente din primul cadru, ca mâna să se vadă în fotografie. Dacă mâna tot nu se ține realist în mișcare,
 varianta de rezervă e fotografia animată doar prin cameră și adâncime (parallax), plus praf și lumină.
+
+**A șasea rulare:** primul rezultat care arată a filmare. Mână reală (piele, verighetă) care strânge mânerul pe tot
+clipul, cameră reală (perete tencuit, calorifer de fontă cu robinet, plintă, parchet), produsul identic cu poza.
+Rămân finisaje: antebrațul își pierde treptat textura din fotografie spre final, praful nu apare, iar 480p mărit e
+puțin moale.
 
 Scena e aleasă deocamdată cu reguli (cuvinte din nume și forma produsului): peria lungă merge la calorifer, orice
 produs primește și prezentarea în studio. În producție, un VLM alege scena, iar biblioteca de scene crește pe

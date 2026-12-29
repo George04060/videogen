@@ -199,7 +199,7 @@ inventează singur. Cu cât îi dăm mai mult control (mâna desenată), cu atâ
 **Concluzie:** compoziția și mișcarea sunt rezolvate; problema rămasă e aspectul. Ca să pară filmat, modelul trebuie
 să pornească de la o imagine care deja arată ca o fotografie, nu de la un desen.
 
-## Etapa 14: a șasea rulare, întâi o fotografie, apoi mișcarea (28.12.2026, în curs)
+## Etapa 14: a șasea rulare, întâi o fotografie, apoi mișcarea (28–29.12.2026)
 
 **Schimbat, pe baza rulării a cincea:**
 - **primul cadru e pictat ca fotografie** de un model de imagini open-source (RealVisXL V5, făcut pe fotografii
@@ -217,4 +217,19 @@ rulează tot pe GPU-ul gratuit din Kaggle, cu cost 0.
 **Varianta de rezervă,** dacă mâna tot nu se ține realist în mișcare: fotografia animată doar prin mișcare de
 cameră și adâncime, plus praf și lumină. Arată mereu realist, chiar dacă e mai puțin spectaculos.
 
-**Rezultat:** urmează.
+**Ce a mers, primul rezultat care arată a filmare:**
+- **mâna e reală:** piele cu pori și fire de păr, verighetă, încheietură; strânge mânerul în pumn în toate cadrele
+  și urcă și coboară odată cu peria;
+- **scena e o cameră reală:** perete tencuit, calorifer de fontă cu robinet și țeavă, plintă, parchet, lumină
+  naturală. Nimic din aspectul de desen animat de la a cincea rulare;
+- **produsul e identic cu poza** în fiecare cadru, iar mânerul de lemn se vede între pumn și peri;
+- nu apare niciun obiect inventat.
+
+**Ce n-a mers încă:**
+- **antebrațul își pierde detaliile spre final:** în primele cadre are textura din fotografie, apoi devine tot mai
+  neted și mai închis la culoare. Modelul mic „uită” treptat fotografia de pornire;
+- **praful care cade lipsește;**
+- clipul e generat la 480×848 și mărit, deci e puțin moale la detalii.
+
+**Concluzie:** direcția e confirmată. Fotografia de pornire rezolvă aspectul, iar ghidul programat rezolvă forma,
+mișcarea și produsul. Ce rămâne sunt finisaje, nu probleme de principiu.
